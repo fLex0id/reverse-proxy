@@ -15,7 +15,7 @@ DISTRIBUTION_CHANGES = {
 }
 PYTHON_FUNCTIONS = {'migration_source', 'transaction_source', 'py_source'}
 SSH22_FUNCTIONS = {'vps2_files', 'vps2_installer'}
-STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install'}
+STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'

@@ -2,6 +2,9 @@
 
 ## Unreleased (NOT_READY)
 
+- Exclude Microsoft from automatic Reality target selection after the
+  laboratory packet-up failure at T2. Keep explicit choices and Hysteria2.
+
 - Provide an owner-triggered `rp sni stream-up` for up to three candidates,
   with the existing VPS-1 migration and VPS-2 push rollback protections.
   Report a stream-up T2 failure without changing manual fail-closed policy.

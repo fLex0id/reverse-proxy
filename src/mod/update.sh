@@ -160,7 +160,7 @@ self_upgrade() {
 # пароль локального SOCKS, DNS-пресеты; адрес VPS-2 заменён отпечатком.
 conf_migrate() {
   conf_load; [[ $(cf CONF_VER 1) == 2 ]] && return 0
-  local old t new="" ip dr
+  local old t new="" ip dr default_sni
   old=$(cf TRANSPORT_ORDER "hy2-wg reality-xhttp reality-tcp")
   for t in "${TR_RANK[@]}"; do
     case $t in
@@ -171,8 +171,10 @@ conf_migrate() {
   done
   [[ -n $new ]] || new="${TR_RANK[*]}"
   dr=$(cf DNS_REMOTE); [[ -z $dr || $dr == "https://1.1.1.1/dns-query" ]] && dr="quad9 cloudflare"
+  default_sni=$(cf RXH_SNI "${SNI_STREAM_PREFERRED[0]}")
+  [[ ${default_sni,,} != www.microsoft.com ]] || default_sni=${SNI_STREAM_PREFERRED[0]}
   conf_set TRANSPORT_ORDER "$new" DNS_REMOTE "$dr" HY2O_PORT "$(cf HY2O_PORT 8443)" \
-    RXH2_PORT "$(cf RXH2_PORT "$(cf RTCP_PORT 8443)")" RXH2_SNI "$(cf RXH2_SNI "$(cf RTCP_SNI "$(cf RXH_SNI www.microsoft.com)")")" \
+    RXH2_PORT "$(cf RXH2_PORT "$(cf RTCP_PORT 8443)")" RXH2_SNI "$(cf RXH2_SNI "$(cf RTCP_SNI "$default_sni")")" \
     XHTTP2_PATH "$(cf XHTTP2_PATH "/$(rand_hex 4)")" DISABLE_IPV6 "$(cf DISABLE_IPV6 1)" SNIFF "$(cf SNIFF 1)" RL_FP "$(cf RL_FP chrome)"
   secrets_extra
   ip=$(cf VPS2_IP)

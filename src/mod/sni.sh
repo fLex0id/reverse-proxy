@@ -90,8 +90,11 @@ sni_choose() { # sni_choose ПЕРЕМЕННАЯ «Заголовок» reality|
   while IFS= read -r line; do
     h=${line%%|*}; chk=${line#*|}; ru=${chk##*|}; chk=${chk%|*}
     [[ $h == "$skip" ]] && continue
-    if [[ $kind == stream-up ]]; then
-      [[ " ${SNI_STREAM_PREFERRED[*]} www.microsoft.com " == *" $h "* ]] && continue
+    if [[ $kind == reality || $kind == stream-up ]]; then
+      [[ $h != www.microsoft.com ]] || continue
+    fi
+    if [[ $kind == stream-up && " ${SNI_STREAM_PREFERRED[*]} " == *" $h "* ]]; then
+      continue
     fi
     if [[ $kind == reality || $kind == stream-up ]]; then
       if [[ $chk == *"TLS1.3 +"*"X25519 +"* ]] &&
