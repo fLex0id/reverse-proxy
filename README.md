@@ -158,17 +158,21 @@ exec /usr/local/bin/rp teleport cert "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_
 через DNF versionlock. Для старого агента добавьте защиту командами
 `sudo dnf install 'dnf-command(versionlock)'` и `sudo dnf versionlock add teleport`.
 
-После обновления VPS-1 выполните на VPS-2. Введите версию работающего
-кластера, показанную на VPS-1, например `19.0.1`.
+После обновления VPS-1 выполните на VPS-2. Команда берёт версию прямо из
+проверенного TLS-соединения с работающим кластером, добавляет её в список
+разрешённых версий и обновляет пакет точно до неё.
 
 ```bash
-read -r -p 'Версия работающего кластера: ' version
-if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && sudo dnf versionlock delete teleport; then
-  sudo dnf upgrade "teleport-$version"
-  sudo dnf versionlock add teleport
+version=$(sudo rp teleport status | sed -n 's/^Версия работающего кластера  //p')
+if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
+   sudo dnf versionlock add "teleport-$version" &&
+   sudo dnf upgrade "teleport-$version"; then
   sudo rp teleport status
 fi
 ```
+
+Если требуется снять защиту вручную, команда `sudo dnf versionlock delete teleport`
+удаляет все ограничения версий для Teleport на этой машине.
 
 Подробнее о [резервной копии и восстановлении](BACKUP.md).
 

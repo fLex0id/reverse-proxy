@@ -87,7 +87,19 @@ PY
 1. Подготовьте новую VPS-1 с rp и доступом к консоли хостера. Возьмите
    прежнее DNS-имя прокси и прежнюю точную версию Teleport из файла
    `teleport-version.txt`. Настройте тот же подписанный репозиторий
-   Teleport с проверкой отпечатка ключа, как при исходной установке.
+   Teleport с проверкой отпечатка ключа. Используйте проверенную копию
+   того же установщика репозитория.
+
+   ```bash
+   (
+     set -euo pipefail
+     script=$(mktemp)
+     trap 'rm -f -- "$script"' EXIT
+     curl -fsSL https://raw.githubusercontent.com/fLex0id/teleport/32c35df1ee93048f4a842b8c8232f66eac73eda7/install-repo.sh -o "$script"
+     printf '%s  %s\n' 00bd0203d6166924dc30a56684e039f3ed46d18b55f486cf5e37950ddd987581 "$script" | sha256sum -c --strict
+     TELEPORT_REPO_EXPECTED_FPR=95AB1A0D022288C96B135E395D6220FDB9C74356 bash "$script"
+   )
+   ```
 2. Остановите прежний кластер. На новой VPS-1 перейдите в каталог копии.
    Проверьте архив и установите пакет нужной версии.
 
@@ -110,7 +122,7 @@ PY
 
    ```bash
    restorecon -RF /etc/teleport.yaml /var/lib/teleport /var/lib/teleport-rp
-   firewall-cmd --reload
+   if systemctl is-active --quiet firewalld; then firewall-cmd --reload; fi
    systemctl daemon-reload
    systemctl enable --now teleport
    tctl status
