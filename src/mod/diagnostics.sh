@@ -110,6 +110,48 @@ cmd_diag() {
   return "$failed"
 }
 
+# The owner report prints only fixed labels. Detailed probes still run, but
+# their arbitrary output and remote error strings never enter this report.
+cmd_diag_report() {
+  need_vps1
+  if (($# > 1)) || { (($# == 1)) && [[ $1 != --fix ]]; }; then
+    err "Использование: rp diag [--fix]"
+    return 2
+  fi
+  local rc=0 response active results name result t1 t2 t3 reason
+  local -A observed=()
+  local -a errors=()
+  cmd_diag "$@" >/dev/null 2>&1 || rc=$?
+  response=$(vps2_read '/usr/local/bin/rp mode status' 2>/dev/null) || response=
+  response=$(remote_mode_parse "$response") || response='unknown не подтверждён'
+  active=${response#* }
+  printf 'rp %s\nАктивный транспорт: %s\n' "$SELF_VERSION" "$active"
+  results=$(tr_results 2>/dev/null) || results=
+  while IFS='=' read -r name result; do
+    case $name in reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg) ;; *) continue ;; esac
+    case $result in ok|fail:cfg|fail:t1|fail:t2|fail:t3) observed[$name]=$result ;; esac
+  done <<<"$results"
+  printf '%s\n' 'Последняя проверка транспортов:'
+  for name in "${TR_RANK[@]}"; do
+    tr_has "$name" || continue
+    t1=NOT_TESTED; t2=NOT_TESTED; t3=NOT_TESTED; reason=
+    case ${observed[$name]:-} in
+      ok) t1=PASS; t2=PASS; t3=PASS ;;
+      fail:cfg) reason='служба не запустилась' ;;
+      fail:t1) t1=FAIL; reason='порт или сеанс недоступен' ;;
+      fail:t2) t1=PASS; t2=FAIL; reason='не получен ответ через туннель' ;;
+      fail:t3) t1=PASS; t2=PASS; t3=FAIL; reason='проверочная передача прервалась' ;;
+    esac
+    printf '  %s  T1 %s  T2 %s  T3 %s\n' "$name" "$t1" "$t2" "$t3"
+    [[ -z $reason ]] || errors+=("$name — $reason")
+  done
+  if ((rc != 0)); then errors+=('Текущая проверка выхода или DNS не прошла.'); fi
+  if (("${#errors[@]}" == 0)); then errors+=('Нет сохранённых ошибок.'); fi
+  printf '%s\n' 'Последние ошибки:'
+  printf '  %s\n' "${errors[@]}"
+  return "$rc"
+}
+
 # ── Тесты T1–T8 ──────────────────────────────────────────────────────────
 t_res() { TR+=("$1|$2|$3"); case $2 in ok) ok "$1 $3" ;; fail) err "$1 $3" ;; *) note "– $1 $3" ;; esac; }
 cmd_test() {

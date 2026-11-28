@@ -53,7 +53,7 @@ main() {
     ssh) need_root; cmd_ssh "$@" ;;
     door) need_root; lock; cmd_door "$@" ;;
     test) need_root; lock; cmd_test "$@" ;;
-    diag) need_root; lock; cmd_diag "$@" ;;
+    diag) need_root; lock; cmd_diag_report "$@" ;;
     transports) need_root; cmd_transports ;;
     tunnel) need_root; [[ ${1:-status} == status ]] || lock; cmd_tunnel "$@" ;;
     _route_sync) need_root; need_vps1; route_sync ;;

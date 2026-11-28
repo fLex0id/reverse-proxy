@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (NOT_READY)
+
+- Show a short owner report from `rp diag`, using fixed labels that omit IPs,
+  keys, and passwords. Preserve the private probes and their exit status.
+
 ## 1.2.9-lab.18 (unreleased, NOT_READY)
 
 - Self-update invokes the validated candidate's transactional migrate command

@@ -93,5 +93,29 @@ cmd_diag "$@"
     def test_successful_fix_command_without_repair_is_not_success(self):
         self.assertNotEqual(self.run_diag('nat', fix=True, repairs=False), 0)
 
+    def test_owner_report_does_not_print_probe_output_or_raw_remote_values(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / 'functions'
+            source.write_text(SINGLE.read_text().rsplit('main "$@"', 1)[0])
+            script = r'''source "$1"
+need_vps1() { CFG[TRANSPORT_ORDER]='reality-xhttp2 reality-xhttp hy2-wg'; }
+cmd_diag() { printf '%s\n' '192.0.2.10 password=fixture-secret' >&2; return 1; }
+vps2_read() { printf '%s\n' 'mode=auto' 'active=reality-xhttp2' 'key=fixture-key'; }
+tr_results() {
+  printf '%s\n' 'reality-xhttp2=ok' 'reality-xhttp=fail:t2' 'hy2-wg=fd00::12' 'key=other-key'
+}
+cmd_diag_report --fix
+'''
+            result = subprocess.run(['bash', '-c', script, 'bash', str(source)], check=False,
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('reality-xhttp2  T1 PASS  T2 PASS  T3 PASS', result.stdout)
+        self.assertIn('reality-xhttp  T1 PASS  T2 FAIL  T3 NOT_TESTED', result.stdout)
+        self.assertIn('hy2-wg  T1 NOT_TESTED', result.stdout)
+        self.assertEqual(result.stderr, '')
+        for secret in ['192.0.2.10', 'fd00::12', 'fixture-secret', 'fixture-key', 'other-key']:
+            self.assertNotIn(secret, result.stdout)
+
+
 if __name__ == '__main__':
     unittest.main()

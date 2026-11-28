@@ -3,8 +3,8 @@
 # rp-distribution: bootstrap
 set -uo pipefail
 SELF_VERSION="1.2.9-lab.27"
-RP_RELEASE_ID="1ba451656755931dca3741f495548fe958e4f94056493169343d9609cc647e84"
-RP_BUNDLE_SHA256="51446e150c3847d796e6f0a247cb2458721f70973613794978bc836983b3aedc"
+RP_RELEASE_ID="b1b6d83348a0c42bc8f4b9538e3923cf1cf5ec4aca48223d3a43f37ce237c53b"
+RP_BUNDLE_SHA256="75ebb69bf6464a1ecaa527d1f7fa56c9f2687dbb1338acd002d93af32fe89bdb"
 
 bootstrap_fetch() {
   local url=$1 out=$2 attempt delay=2 rc=0
