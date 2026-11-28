@@ -33,6 +33,22 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
 [релизах GitHub](https://github.com/fLex0id/reverse-proxy/releases).
 [Архитектура](docs/ARCHITECTURE_RU.md)
 
+GitHub публикует `SHA256SUMS` рядом с каждым релизом. Для дополнительной
+проверки перед установкой скачайте загрузчик и файл сумм одного релиза.
+В примере используется уже опубликованная lab.30.
+
+```bash
+mkdir -p "$(pwd)/rp-install-check"
+cd rp-install-check
+release=https://github.com/fLex0id/reverse-proxy/releases/download/v1.2.9-lab.30
+curl -fsSLO "$release/SHA256SUMS"
+curl -fsSLO "$release/rp.sh"
+sha256sum --check --ignore-missing --strict SHA256SUMS && sudo bash rp.sh install
+```
+
+Загрузчик отдельно проверяет скачанный пакет по SHA-256, встроенному в
+проверенный `rp.sh`.
+
 ## Установка
 
 1. Сохраните независимый SSH-доступ или консоль к обеим выделенным машинам.
@@ -100,7 +116,61 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
 подключается к прокси напрямую и сохраняет SSH-доступ при остановке rp.
 Прокси видит IP подключения агента, а наблюдатель на линии может связать
 адреса серверов. Это исключение P0.1 владелец утвердил только для Teleport.
-Обновления Teleport выполняются через `dnf update teleport`.
+Во время установки можно ограничить TCP/4443 списком адресов и сетей.
+Укажите адрес VPS-2, который видит VPS-1, если между ними NAT. Он добавляется
+к списку автоматически. При выборе обычной установки TCP/4443 открыт для всех.
+
+На VPS-1 команда `rp teleport status` показывает срок сертификата и версии
+кластера и подключённых агентов. На VPS-2 она показывает версию пакета агента
+и версию доступного кластера. В новых кластерах локальный вход требует
+одноразового кода из приложения-аутентификатора. `rp teleport admin`
+выдаёт приглашение для выбранного существующего пользователя Linux.
+Пароль и второй фактор настраивает сам администратор при входе по приглашению.
+
+### Замена и продление сертификата
+
+На VPS-1 выполните команду с путями к новому fullchain и ключу.
+
+```bash
+sudo rp teleport cert /path/to/fullchain.pem /path/to/privkey.pem
+sudo rp teleport status
+```
+
+Команда проверяет имя, доверие и пару ключей. При сбое проверки после
+перезапуска она возвращает прежнюю конфигурацию. За 21 день до окончания
+срока `rp diag` и ежедневная служба `teleport-rp-cert-check` предупреждают
+об истечении. Старому кластеру, созданному до появления этой команды,
+достаточно один раз передать действующие сертификат и ключ.
+
+Если fullchain выпускает Certbot, добавьте deploy-hook с этим содержимым.
+Certbot вызовет его после успешного продления. Для нескольких сертификатов
+ограничьте запуск hook строкой `[[ $RENEWED_LINEAGE == /etc/letsencrypt/live/ИМЯ_ПРОКСИ ]] || exit 0`.
+
+```bash
+#!/usr/bin/env bash
+exec /usr/local/bin/rp teleport cert "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_LINEAGE/privkey.pem"
+```
+
+### Обновление Teleport
+
+Сначала обновите Teleport на VPS-1 командой `sudo dnf upgrade teleport` и
+проверьте `sudo rp teleport status`. На VPS-2 новые установки фиксируют пакет
+через DNF versionlock. Для старого агента добавьте защиту командами
+`sudo dnf install 'dnf-command(versionlock)'` и `sudo dnf versionlock add teleport`.
+
+После обновления VPS-1 выполните на VPS-2. Введите версию работающего
+кластера, показанную на VPS-1, например `19.0.1`.
+
+```bash
+read -r -p 'Версия работающего кластера: ' version
+if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && sudo dnf versionlock delete teleport; then
+  sudo dnf upgrade "teleport-$version"
+  sudo dnf versionlock add teleport
+  sudo rp teleport status
+fi
+```
+
+Подробнее о [резервной копии и восстановлении](BACKUP.md).
 
 ## Повседневное управление
 
@@ -109,6 +179,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
 | Меню; текстовый режим | `rp`; `rp --ascii` |
 | Клиенты | `rp client list`, `rp client show laptop`, `rp client del laptop` |
 | Автоматическое переключение | `rp tunnel auto` |
+| Возврат на приоритетный транспорт | `rp failback idle`, `rp failback passive`, `rp failback active` |
 | Ручной транспорт | `rp tunnel reality-xhttp2`, `reality-xhttp`, `hy2-wg` или `hy2o-wg` |
 | Согласование состояния | `rp tunnel status`, `rp tunnel sync` |
 | DNS | `rp dns show`, `rp dns test`, `rp dns set quad9 cloudflare` |
@@ -120,6 +191,21 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
 готовность служб после перезапуска. Ошибки записи/применения возвращают ненулевой
 код; при неудавшемся восстановлении сохраняется резервная копия и её путь.
 Меню и изменяющие команды используют общую блокировку операций.
+
+В новых установках `idle` ждёт две минуты без клиентских пакетов, чтобы
+низкая скорость передачи сама по себе не считалась простоем. На VPS-1 в
+`/etc/rp/rp.conf` задаются `FAILBACK_IDLE_BPS` (сумма входящих и исходящих
+байт в секунду, по умолчанию 0), `FAILBACK_IDLE_SECONDS` (от 30 до 86400,
+по умолчанию 120) и необязательное окно в UTC, например
+`FAILBACK_WINDOW_UTC="02:00-03:00"`. В окне разрешена попытка даже при
+трафике. Служебный обмен туннеля из счётчика исключён. Проверка кандидата
+может прервать соединение, начавшееся уже после последнего замера.
+Существующие установки сохраняют выбранный режим возврата. В
+`passive` рабочий транспорт сохраняется до отказа. В `active` возврат
+может прервать передачу. Ручное закрепление транспорта действует как прежде.
+
+Перед первым запуском вне лаборатории используйте
+[короткий контрольный список](docs/FIELD_CHECKLIST_RU.md).
 
 Если stream-up не ответил на T2, автоматический режим продолжает проверять
 транспорты в заданном порядке. Вручную закреплённый режим при отказе остаётся
