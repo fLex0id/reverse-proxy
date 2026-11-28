@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import tempfile
 
+from build import verify_bootstrap
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -22,8 +24,8 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
         run(str(ROOT / 'tools/build.sh'), '--output', str(output))
     for artifact in dist.iterdir():
         assert artifact.read_bytes() == (repeated / artifact.name).read_bytes(), artifact.name
-    assert (dist / 'rp.sh').read_bytes() == (ROOT / 'rp.sh').read_bytes(), 'rebuild rp.sh'
-    archive, = dist.glob('rp-*.tar.gz')
+    archive = verify_bootstrap(dist)
+    verify_bootstrap(repeated)
     bundle.mkdir()
     run('tar', '-xzf', str(archive), '-C', str(bundle))
     dispatcher = bundle / 'dispatch.sh'
@@ -33,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
     run('bash', '-c', 'source "$1" && vps2_files "$2"', 'static', str(library), str(generated))
     generated_shells = [generated / 'usr/local/bin/rp', generated / 'usr/local/lib/rp/watch.sh',
                         generated / 'usr/local/lib/rp/ssh22.sh']
-    bash_files = [*dist.glob('*.sh'), *bundle.rglob('*.sh'), *generated_shells,
+    bash_files = [ROOT / 'rp.sh', *dist.glob('*.sh'), *bundle.rglob('*.sh'), *generated_shells,
                   *(ROOT / 'tools').glob('*.sh')]
     for path in bash_files:
         run('bash', '-n', str(path))
@@ -49,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
     if diagnostics:
         raise SystemExit(json.dumps(diagnostics, ensure_ascii=False, indent=2))
     run('shellcheck', '-S', 'warning', *map(str, [
-        *dist.glob('*.sh'), *generated_shells, *(ROOT / 'tools').glob('*.sh')]))
+        ROOT / 'rp.sh', *dist.glob('*.sh'), *generated_shells, *(ROOT / 'tools').glob('*.sh')]))
 
     flake = shutil.which('pyflakes3') or shutil.which('pyflakes')
     if not flake:

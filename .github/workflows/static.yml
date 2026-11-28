@@ -1,5 +1,9 @@
 name: Static and orchestration regressions
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
 jobs:
   validate:
     runs-on: ubuntu-latest
@@ -9,6 +13,14 @@ jobs:
           fetch-depth: 0
       - run: sudo apt-get update && sudo apt-get install -y shellcheck pyflakes3 shfmt
       - run: python3 tools/static-check.py
+      - name: Verify published release bundle
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir "$RUNNER_TEMP/rp-published"
+          python3 tools/package-release.py --verify "$RUNNER_TEMP/rp-published"
+          (cd "$RUNNER_TEMP/rp-published" && sha256sum --strict -c SHA256SUMS)
       # Migration and storage fixtures exercise real root checks and chown.
       - run: sudo python3 -m unittest discover -s tests -v
       - name: Formatting audit (legacy style; report only)

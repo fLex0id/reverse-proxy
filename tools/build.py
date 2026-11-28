@@ -22,6 +22,19 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def verify_bootstrap(output):
+    """Reject absent or inconsistent embedded hashes, including published assets."""
+    launcher = (output / 'rp.sh').read_bytes()
+    versions = re.findall(rb'^SELF_VERSION="([0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*)"$', launcher, re.M)
+    values = re.findall(rb'^RP_BUNDLE_SHA256="([0-9a-f]{64})"$', launcher, re.M)
+    if len(versions) != 1 or len(values) != 1:
+        raise ValueError('rp.sh must contain one release version and one bundle SHA-256')
+    archive = output / ('rp-' + versions[0].decode() + '.tar.gz')
+    if values[0].decode() != digest(archive.read_bytes()):
+        raise ValueError('rp.sh embeds a SHA-256 that does not match ' + archive.name)
+    return archive
+
+
 def expand_shell(text):
     def expand(match):
         kind, name = match.groups()

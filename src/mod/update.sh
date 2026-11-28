@@ -36,12 +36,18 @@ self_explain_invalid() { # prints specific reason; called only after failed self
   return 1
 }
 self_fetch() {  # retrieve and validate; never hide a successful download as a network error
-  local dest=$1
+  local dest=$1 asset=${2:-rp.sh} url=$RP_URL version
   if [[ $RP_URL == *[[:space:]]* ]]; then
     err "RP_URL содержит пробел или перенос строки: $(printf '%q' "$RP_URL")"; return 1
   fi
-  if ! fetch "$RP_URL" "$dest"; then
-    err "Не удалось скачать $RP_URL (сеть, DNS, TLS или HTTP). Проверьте curl -fLI '$RP_URL'"
+  if [[ $url == "$RP_MAIN_URL" ]]; then
+    fetch "${RP_MAIN_URL%/*}/src/main/VERSION" "$dest" || { err "Версия main недоступна"; return 1; }
+    version=$(<"$dest")
+    [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+[-+a-zA-Z0-9.]*$ ]] || { err "Неверная версия main"; return 1; }
+    url=https://github.com/fLex0id/reverse-proxy/releases/download/v$version/$asset
+  fi
+  if ! fetch "$url" "$dest"; then
+    err "Не удалось скачать $url (сеть, DNS, TLS или HTTP). Проверьте curl -fLI '$url'"
     return 1
   fi
   if ! self_ok "$dest"; then
@@ -56,7 +62,7 @@ self_source() { # self_source DEST: current regular script, otherwise the config
     self_ok "$dest" || { self_explain_invalid "$dest"; return 1; }
   else
     note "Исходный код запущен через поток; скачиваю опубликованную версию: $RP_URL"
-    self_fetch "$dest" || return 1
+    self_fetch "$dest" rp-single.sh || return 1
   fi
 }
 self_install_file() { # pre-validated file, same filesystem atomic rename + backup

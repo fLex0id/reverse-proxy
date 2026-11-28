@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 
-from build import ROOT, assemble, digest
+from build import ROOT, assemble, digest, verify_bootstrap
 
 
 def git(*args):
@@ -14,15 +14,20 @@ def git(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--output', required=True, type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--output', type=Path)
+    mode.add_argument('--verify', type=Path, help='verify the embedded hash against a downloaded package')
     args = parser.parse_args()
+    if args.verify:
+        archive = verify_bootstrap(args.verify)
+        print(f'PASS: SHA-256 embedded in rp.sh matches {archive.name}')
+        return
     if git('status', '--porcelain'):
         raise SystemExit('Commit the reviewed changes before packaging.')
     args.output.mkdir(parents=True, exist_ok=False)
     assemble(args.output)
     launcher = (args.output / 'rp.sh').read_bytes()
-    if launcher != (ROOT / 'rp.sh').read_bytes():
-        raise SystemExit('Generated bootstrap differs from the committed rp.sh.')
+    verify_bootstrap(args.output)
     build = args.output / 'BUILD.json'
     build.write_text(json.dumps(dict(schema=2, source_commit=git('rev-parse', 'HEAD'),
                                      bootstrap_sha256=digest(launcher)), indent=2) + '\n')

@@ -35,7 +35,8 @@ RU_REPO="runetfreedom/russia-v2ray-rules-dat"
 # Set RU_REF to a known numeric tag (e.g. 202611111121) in rp.conf for pinned updates.
 SOCKS_PORT=1080
 # Адрес для установки команды rp и обновления самого скрипта (можно переопределить переменной RP_URL)
-RP_URL="${RP_URL:-https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/rp.sh}"
+RP_MAIN_URL=https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/rp.sh
+RP_URL="${RP_URL:-$RP_MAIN_URL}"
 
 declare -gA CFG=()
 ASSUME_YES="${ASSUME_YES:-0}"

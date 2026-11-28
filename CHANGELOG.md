@@ -2,6 +2,10 @@
 
 ## Unreleased (NOT_READY)
 
+- Keep the repository entry point as source and publish the generated bootstrap,
+  archive and standalone fallback as release artifacts. CI checks the SHA-256
+  embedded in the generated and published bootstrap against the archive bytes.
+
 - Exclude Microsoft from automatic Reality target selection after the
   laboratory packet-up failure at T2. Keep explicit choices and Hysteria2.
 

@@ -11,7 +11,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 DISTRIBUTION_CHANGES = {
     'self_ok', 'self_explain_invalid', 'self_source', 'self_install',
-    'self_upgrade', 'maybe_save_launched_build', 'cmd_uninstall',
+    'self_upgrade', 'self_fetch', 'maybe_save_launched_build', 'cmd_uninstall',
 }
 PYTHON_FUNCTIONS = {'migration_source', 'transaction_source', 'py_source'}
 SSH22_FUNCTIONS = {'vps2_files', 'vps2_installer'}
