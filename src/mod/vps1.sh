@@ -136,6 +136,7 @@ units_vps1() {
 # Правила сети VPS-1: kill switch, TPROXY, метка выхода hy2. Идемпотентно.
 set -u
 nft -f /etc/rp/rp.nft || exit 1
+rm -f -- /var/lib/rp/failback-traffic
 ip rule show | grep -q 'fwmark 0x1 lookup 100' || ip rule add fwmark 1 lookup 100 priority 90
 ip route replace local 0.0.0.0/0 dev lo table 100
 ip rule show | grep -q 'fwmark 0xff lookup 200' || ip rule add fwmark 255 lookup 200 priority 100

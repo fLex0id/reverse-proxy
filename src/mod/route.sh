@@ -172,10 +172,10 @@ route_reconcile_snapshot() { # snapshot returned by VPS-2; can be called with rp
   [[ $old == "$target" ]] || note "Синхронизирован маршрут VPS-1: $act → $target (exit и rev)"
   return 0
 }
-# Called at the existing route-sync cadence. Sample plaintext WireGuard
-# interface counters, which exclude underlay keepalives and health probes.
+# Called at the existing route-sync cadence. Netfilter sees inner IP packets,
+# while WireGuard interface byte statistics also include its own keepalives.
 failback_idle_sample() {
-  local path=$STATE/failback-traffic now rx tx total prior=0 bytes=0 quiet=0 config=
+  local path=$STATE/failback-traffic now total prior=0 bytes=0 quiet=0 config=
   local rate duration window elapsed tmp sig start end hour minute utc
   rate=$(cf FAILBACK_IDLE_BPS 0)
   duration=$(cf FAILBACK_IDLE_SECONDS 120)
@@ -199,10 +199,10 @@ failback_idle_sample() {
   fi
   read -r now _ </proc/uptime || return 1
   now=${now%%.*}
-  read -r rx </sys/class/net/wg0/statistics/rx_bytes || return 1
-  read -r tx </sys/class/net/wg0/statistics/tx_bytes || return 1
-  [[ $now =~ ^[0-9]{1,12}$ && $rx =~ ^[0-9]{1,18}$ && $tx =~ ^[0-9]{1,18}$ ]] || return 1
-  total=$((rx + tx)); sig=$rate:$duration
+  total=$(LC_ALL=C nft -n list counter inet rp_guard client_traffic |
+    awk '$1=="packets" && $3=="bytes" {print $4}') || return 1
+  [[ $now =~ ^[0-9]{1,12}$ && $total =~ ^[0-9]{1,18}$ ]] || return 1
+  sig=nft:$rate:$duration
   if [[ -r $path ]]; then read -r prior bytes quiet config <"$path" || true; fi
   if [[ $prior =~ ^[0-9]{1,12}$ && $bytes =~ ^[0-9]{1,19}$ && $quiet =~ ^[0-9]{1,12}$ && $config == "$sig" ]] &&
      ((prior <= now && quiet <= prior && total >= bytes)); then

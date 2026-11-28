@@ -2,7 +2,7 @@
 
 ## 1.2.9-rc.1 (candidate, NOT_READY)
 
-- Add idle-aware priority return using the client WireGuard byte counters and
+- Add idle-aware priority return using a counter of inner client IP packets and
   the existing management connection. Keep manual selection and existing
   failback settings.
 - Add Teleport certificate status, expiry checks and tested certificate

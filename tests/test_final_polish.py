@@ -21,6 +21,10 @@ class FailbackIdle(unittest.TestCase):
 source "$1"
 STATE=$2
 cf() { printf '%s\n' "${2:-}"; }
+nft() {
+  [[ $* == '-n list counter inet rp_guard client_traffic' ]] || return 1
+  printf 'packets 1 bytes %s\n' "$(( $(<"$STATE/rx_bytes") + $(<"$STATE/tx_bytes") ))"
+}
 sample() {
   printf '%s.00 0.00\n' "$1" >"$STATE/uptime"
   printf '%s\n' "$2" >"$STATE/rx_bytes"
@@ -36,7 +40,6 @@ sample 400 1000 1001
         with tempfile.TemporaryDirectory() as work:
             temp = Path(work)
             source = (ROOT / "src/mod/route.sh").read_text().replace("/proc/uptime", "$STATE/uptime")
-            source = source.replace("/sys/class/net/wg0/statistics/", "$STATE/")
             (temp / "route.sh").write_text(source)
             result = invoke(script, temp / "route.sh", temp)
         self.assertEqual(result.returncode, 0, result.stderr)

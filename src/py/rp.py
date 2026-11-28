@@ -552,6 +552,15 @@ def nft_rules(cfg):
 table inet rp_guard
 delete table inet rp_guard
 table inet rp_guard {
+  counter client_traffic {}
+  chain activity_rx {
+    type filter hook prerouting priority -160; policy accept;
+    iifname "wg0" counter name client_traffic
+  }
+  chain activity_tx {
+    type filter hook postrouting priority -160; policy accept;
+    oifname "wg0" counter name client_traffic
+  }
   chain output {
     type filter hook output priority -100; policy accept;
     # Defense in depth if the source-routing rule is missing or changed.
