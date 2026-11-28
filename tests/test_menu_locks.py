@@ -31,7 +31,7 @@ check_lock() {
   if flock -n "$TEST_LOCK" true; then echo UNLOCKED >>"$TEST_DIR/actions";
   else echo LOCKED >>"$TEST_DIR/actions"; fi
 }
-for name in cl_add cl_del cmd_link cmd_block cmd_push cmd_rotate cmd_prune cmd_tunnel cmd_test cmd_diag cmd_restart cmd_uninstall self_install self_upgrade cmd_migrate; do
+for name in cl_add cl_del cmd_link cmd_block cmd_push cmd_rotate cmd_prune cmd_tunnel cmd_test cmd_diag_report cmd_restart cmd_uninstall self_install self_upgrade cmd_migrate; do
   eval "$name() { check_lock; }"
 done
 cmd_door() { :; }
