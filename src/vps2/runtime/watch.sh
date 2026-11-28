@@ -218,6 +218,7 @@ while :; do
     # Failed failback must not cause immediate repeated attempts or lose the old path.
     if [[ $t != "${order[0]}" ]] &&
        ((now - last_switch >= 1800 && now - last_failback >= 1800)) && failback_permitted; then
+      last_failback=$now
       attempted=0; upgraded=""
       # Try ALL higher-priority candidates in rank order, not just position 1.
       # Example: if packet-up stays blocked but auto recovers, leave Hysteria2 for auto.
@@ -225,7 +226,6 @@ while :; do
         [[ $preferred == "$t" ]] && break
         allowed "$preferred" || continue
         if (( ! attempted )); then
-          last_failback=$now
           printf '%s\n' "$now" >"$ST/failback-last-attempt"
         fi
         attempted=1
