@@ -84,6 +84,15 @@ class TeleportMaintenance(unittest.TestCase):
                 result = self.run_helper("teleport_version_allowed", agent, cluster)
                 self.assertEqual(result.returncode == 0, permitted, result.stderr)
 
+    def test_unhealthy_https_is_a_real_failure(self):
+        result = invoke(r'''
+source "$1"
+systemctl() { :; }; tctl() { :; }; sleep() { :; }
+curl() { return 22; }; err() { printf '%s\n' "$*" >&2; }
+teleport_wait_cluster proxy.example 1
+''', ROOT / "src/integrations/teleport.sh")
+        self.assertEqual(result.returncode, 1, result.stderr)
+
     def test_acl_preserves_agent_and_only_matches_local_proxy_port(self):
         result = self.run_helper("teleport_acl_rules", "192.0.2.2", "192.0.2.8, 2001:db8::/64")
         self.assertEqual(result.returncode, 0, result.stderr)

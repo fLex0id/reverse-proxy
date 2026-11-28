@@ -131,6 +131,7 @@ teleport_wait_cluster() {
     sleep 2
   done
   err "Кластер не стал доступен по HTTPS. Проверьте journalctl -u teleport."
+  return 1
 }
 
 teleport_admin() {
