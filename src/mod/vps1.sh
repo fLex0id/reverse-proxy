@@ -385,6 +385,10 @@ vps1_apply() {
   local scope=${1:-all}
   [[ $scope == all || $scope == clients-only ]] || { err "Неверная область применения: $scope"; return 1; }
   conf_load
+  if [[ $scope == all ]]; then
+    if tr_has reality-xhttp; then teleport_rp_port_free "$(cf RXH_PORT)" || return 1; fi
+    if tr_has reality-xhttp2; then teleport_rp_port_free "$(cf RXH2_PORT)" || return 1; fi
+  fi
   local stage bk f path mode own act n=0 rc=0 restore_rc=0
   stage=$(mktemp -d "$STATE/stage.XXXXXX") || return 1
   chmod 700 "$stage" || { rm -rf -- "$stage"; return 1; }
@@ -498,6 +502,8 @@ vps1_install() {
     ord_has "$order" reality-xhttp && ask RXH_PORT "TCP-порт Reality/XHTTP" "$RXH_PORT" '^[0-9]+$' "Нужен номер порта" valid_port
     ord_has "$order" reality-xhttp2 && ask RXH2_PORT "TCP-порт Reality/XHTTP (packet-up)" "$RXH2_PORT" '^[0-9]+$' "Нужен номер порта" valid_port
   fi
+  if ord_has "$order" reality-xhttp; then teleport_rp_port_free "$RXH_PORT" || return 1; fi
+  if ord_has "$order" reality-xhttp2; then teleport_rp_port_free "$RXH2_PORT" || return 1; fi
   [[ $order == *hy2* ]] && sni_choose HY2_MASQ_HOST "Сайт для маскировки Hysteria2 (SNI и masquerade, HTTP/3)" masq
   if ord_has "$order" reality-xhttp; then
     sni_choose RXH_SNI "SNI для Reality (XHTTP stream-up)" stream-up || die "Выберите другой SNI для stream-up."

@@ -15,5 +15,6 @@ mod/push.sh
 mod/transports.sh
 mod/dns.sh
 mod/diagnostics.sh
+integrations/teleport.sh
 mod/menu.sh
 mod/cli.sh

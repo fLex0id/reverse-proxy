@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.9-lab.29 (laboratory, NOT_READY)
+
+- Add an opt-in, package-managed Teleport installer. The node on VPS-2
+  connects directly to the TLS proxy on TCP/4443 on VPS-1 under the
+  owner's explicit P0.1 exception. Teleport uses its own firewall policy
+  and service, and has no dependency on the rp transport at runtime.
+
 ## 1.2.9-lab.28 (laboratory, NOT_READY)
 
 - Archive historical reports and the old `rp_gpt.sh`. Keep one current

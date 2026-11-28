@@ -53,8 +53,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
    файл сохраняется в `/root/rp-clients/laptop.conf` с правами `0600`.
    Проверьте с клиента HTTPS, DNS и требуемые приложения.
 
-Приёмочная установка с нуля на лабораторных машинах проводится после отдельного
-сообщения оператору об очистке. Она ещё не считается выполненной.
+Результаты установки с нуля на лабораторных машинах приведены в [STATUS.md](reports/STATUS.md).
 
 ## Вход на VPS-2 и TCP/22
 
@@ -74,6 +73,34 @@ bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/r
 в меню и в `rp ssh22 status`. Снять правило можно командой
 `rp ssh22 disable` на VPS-2 либо через `rp ssh rp ssh22 disable` с VPS-1.
 Внеполосная консоль хостера остаётся запасным доступом.
+
+## Доступ через Teleport
+
+Teleport устанавливается отдельно и только по команде владельца. Подготовьте
+DNS-имя VPS-1 и доверенный TLS-сертификат для этого имени. Установщик спросит
+пути к fullchain и закрытому ключу. TCP/4443 должен быть доступен на VPS-1.
+
+На VPS-1 от root:
+
+```bash
+rp teleport cluster
+rp teleport admin
+rp teleport token
+```
+
+На VPS-2 от root запустите установщик агента, введите то же DNS-имя и токен
+из предыдущего шага. Токен вводится скрыто.
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/rp.sh) teleport agent
+```
+
+Проверьте появление VPS-2 командой `tctl nodes ls` на VPS-1. Вход на оба
+сервера доступен через веб-интерфейс Teleport на TCP/4443. Агент VPS-2
+подключается к прокси напрямую и сохраняет SSH-доступ при остановке rp.
+Прокси видит IP подключения агента, а наблюдатель на линии может связать
+адреса серверов. Это исключение P0.1 владелец утвердил только для Teleport.
+Обновления Teleport выполняются через `dnf update teleport`.
 
 ## Повседневное управление
 

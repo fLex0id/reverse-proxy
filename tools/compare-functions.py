@@ -18,6 +18,7 @@ SSH22_FUNCTIONS = {'vps2_files', 'vps2_installer'}
 STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
+TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'
 OLD_SSH22_NOTICE = ('  rp_msg "SSH снаружи можно закрыть: доступ с VPS-1 по туннелю '
                     'сохранится (правило для 10.77.0.1)."\n').encode()
@@ -112,6 +113,8 @@ def main():
                         help='Expect the owner diagnostic report entry points')
     parser.add_argument('--allow-explicit-sni', action='store_true',
                         help='Expect the owner-triggered SNI trial and watcher message')
+    parser.add_argument('--allow-teleport', action='store_true',
+                        help='Expect the optional Teleport command in the help')
     args = parser.parse_args()
     baseline = subprocess.check_output(['git', 'show', args.baseline + ':rp.sh'],
                                        cwd=ROOT, text=True)
@@ -140,6 +143,8 @@ def main():
             differences |= OWNER_DIAG_FUNCTIONS
         if args.allow_explicit_sni:
             differences |= EXPLICIT_SNI_FUNCTIONS
+        if args.allow_teleport:
+            differences |= TELEPORT_FUNCTIONS
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),
             compare('Bundle Bash', old_defs, mod_defs, differences | PYTHON_FUNCTIONS),

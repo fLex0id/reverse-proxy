@@ -84,7 +84,7 @@ def assemble(output):
         raise ValueError('invalid rp version')
     modules = (SRC / 'modules.list').read_text().splitlines()
     if len(modules) != len(set(modules)) or not all(
-            re.fullmatch(r'(?:lib|mod|vps2)/[a-z0-9-]+\.sh', name) for name in modules):
+            re.fullmatch(r'(?:lib|mod|vps2|integrations)/[a-z0-9-]+\.sh', name) for name in modules):
         raise ValueError('invalid or duplicate module path')
     init = (SRC / 'main/init.sh').read_text()
     if init.count('@VERSION@') != 1:

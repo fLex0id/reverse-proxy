@@ -65,6 +65,7 @@ main() {
     update) need_root; lock; if (($# == 0)); then self_upgrade; else cmd_upgrade "$@"; fi ;;
     ru) need_root; lock; cmd_ru "$@" ;;
     sni) cmd_sni "$@" ;;
+    teleport) need_root; lock; cmd_teleport "$@" ;;
     apply) need_root; need_vps1; lock; vps1_apply && ok "Применено" ;;
     status) need_root; cmd_status ;;
     logs) need_root; cmd_logs "$@" ;;

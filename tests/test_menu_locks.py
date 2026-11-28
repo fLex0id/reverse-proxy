@@ -9,7 +9,7 @@ from rp_fixture import SINGLE
 
 ROOT=Path(__file__).resolve().parents[1]
 CASES={'menu_clients':[1,3], 'menu_ru':[1,2,3,4,5], 'menu_dns':[1,2,3,4,5],
-       'menu_upd':[1,2,3,4], 'menu_tunnel':[1,2,3,6,9,10], 'menu_main':[5,6,11,12,13,14]}
+       'menu_upd':[1,2,3,4], 'menu_tunnel':[1,2,3,6,9,10], 'menu_main':[5,6,11,12,13,14,15]}
 
 class MenuLocks(unittest.TestCase):
     def check_case(self,menu,choice):
@@ -31,7 +31,7 @@ check_lock() {
   if flock -n "$TEST_LOCK" true; then echo UNLOCKED >>"$TEST_DIR/actions";
   else echo LOCKED >>"$TEST_DIR/actions"; fi
 }
-for name in cl_add cl_del cmd_link cmd_block cmd_push cmd_rotate cmd_prune cmd_tunnel cmd_test cmd_diag_report cmd_restart cmd_uninstall self_install self_upgrade cmd_migrate; do
+for name in cl_add cl_del cmd_link cmd_block cmd_push cmd_rotate cmd_prune cmd_tunnel cmd_test cmd_diag_report cmd_restart cmd_uninstall self_install self_upgrade cmd_migrate cmd_teleport; do
   eval "$name() { check_lock; }"
 done
 cmd_door() { :; }

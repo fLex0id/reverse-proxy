@@ -63,13 +63,15 @@ menu_main() {
     mi 5 "Проверка T1–T8"; mi 6 "Диагностика выхода (по участкам)"; mi 7 "Сводка (doctor)"; mi 8 "Статус"; mi 9 "Журнал"
     mhead "Обслуживание"
     mi 10 "Обновления (Xray, Hysteria2) >"; mi 11 "Перезапуск"; mi 12 "Удалить rp"
-    mi 13 "Сохранить эту версию как команду rp"; mi 14 "Обновить rp из GitHub"; mi 0 "Выход"; mpick c
+    mi 13 "Сохранить эту версию как команду rp"; mi 14 "Обновить rp из GitHub"
+    mi 15 "Teleport" "установить отдельно от туннеля"; mi 0 "Выход"; mpick c
     case $c in
       1) menu_clients ;; 2) menu_tunnel ;; 3) menu_ru ;; 4) menu_dns ;;
       5) (lock; cmd_test); pause ;; 6) (lock; cmd_diag_report --fix); pause ;; 7) (cmd_doctor); pause ;; 8) (cmd_status); pause ;; 9) (cmd_logs 60); pause ;;
       10) menu_upd ;; 11) (lock; cmd_restart); pause ;; 12) (lock; cmd_uninstall); pause; [[ -d $STATE ]] || exit 0 ;;   # после удаления меню не нужно
       13) (lock; self_install); pause ;; 14) (lock; self_upgrade); pause ;;
-      0) exit 0 ;; *) warn "Введите число от 0 до 14"; sleep 1 ;;
+      15) (lock; cmd_teleport cluster); pause ;;
+      0) exit 0 ;; *) warn "Введите число от 0 до 15"; sleep 1 ;;
     esac
   done
 }
@@ -113,6 +115,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp upgrade [check|xray [версия]|hy2 [версия]|ru|self]   Xray, Hysteria2, списки, сам rp.sh (с откатом)
   rp ru update|on|off|proxy ДОМЕН|direct ДОМЕН|del ДОМЕН|status   списки РФ
   rp sni [хост…]           проверка кандидатов SNI/masquerade
+  rp teleport [cluster|admin|token]   отдельно установить и настроить доступ через Teleport
   rp apply | status | logs [N] | restart | uninstall
   rp --ascii               текстовое оформление для VNC/SPICE Linux-консоли
   rp version | help
