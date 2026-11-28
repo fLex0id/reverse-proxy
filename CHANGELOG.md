@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased (NOT_READY)
+## 1.2.9-lab.28 (laboratory, NOT_READY)
+
+- Archive historical reports and the old `rp_gpt.sh`. Keep one current
+  status and preserve prior failures and raw evidence in the report archive.
 
 - Keep the repository entry point as source and publish the generated bootstrap,
   archive and standalone fallback as release artifacts. CI checks the SHA-256

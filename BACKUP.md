@@ -8,9 +8,9 @@ It is not a release or a claim of 24/7 readiness.
 - Source commit for rp.sh: `29f65ed86fb3e902d420738719abce83067e82c5`.
 - Source SHA256: `fd25577753ef68767556130b814f03f765aa0c1b0de03458ec96c343821dd27a`.
 - Base development checkpoint: `e453226c0773ed7d17fca905d36aef65a1823f74`.
-- [Russian work summary and remaining tests](reports/WORK_SUMMARY_RU.md).
-- [Acceptance matrix](reports/ACCEPTANCE.json) and [status](reports/STATUS.md).
-- [Sanitized historical results](reports/results/README.md).
+- [Russian work summary and remaining tests](reports/archive/WORK_SUMMARY_RU.md).
+- [Acceptance matrix](reports/archive/ACCEPTANCE.json) and [status](reports/STATUS.md).
+- [Sanitized historical results](reports/archive/results/README.md).
 - [Unit tests](tests), [laboratory tools](lab), [static checks](tools) and CI.
 
 Raw lab artifacts, packet captures, live host configurations, credentials,

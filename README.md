@@ -1,11 +1,8 @@
 # rp: WireGuard → VPS-1 → обратный туннель → VPS-2
 
-Первый предварительный релиз: **1.2.9-lab.23**, канал **Pre-release**.
-[Скачать скрипт и контрольные суммы](https://github.com/fLex0id/reverse-proxy/releases/tag/v1.2.9-lab.23).
-Полная приёмка продолжается; готовность к работе 24/7 пока не заявлена.
-Шестичасовой прогон отложен оператором. [Изменения и ограничения](reports/RELEASE_NOTES_RU.md).
-Актуальные результаты: [STATUS](reports/STATUS.md),
-[матрица приёмки](reports/ACCEPTANCE.json), [справка](reports/WORK_SUMMARY_RU.md).
+**Статус — лабораторная версия.** Актуальные результаты, ограничения и
+состояние приёмки собраны в [STATUS.md](reports/STATUS.md).
+Исторические отчёты и результаты доступны в [архиве](reports/archive/README.md).
 
 Существующая архитектура сохраняется: клиент подключается к WireGuard на VPS-1,
 а зарубежный трафик проходит через VPS-2. Российские ресурсы направляются
@@ -24,17 +21,17 @@ IP серверов не доказывает правильный маршру�
 
 ## Получение проверяемой сборки
 
-Для модульного кандидата `v1.2.9-lab.25` одна команда загружает проверяемый
-пакет и запускает установку. Запускайте её от root.
+Запускайте от root на поддерживаемой Rocky Linux.
 
 ```bash
-bash <(curl -fsSL https://github.com/fLex0id/reverse-proxy/releases/download/v1.2.9-lab.25/rp.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/fLex0id/reverse-proxy/main/rp.sh) install
 ```
 
-Загрузчик проверяет SHA-256 архива по значению, зашитому при сборке.
-Самодостаточный вариант для установки из одного файла называется
-`rp-single.sh`. Архитектура, команды сборки и статус модульной приёмки
-описаны в [архитектуре](docs/ARCHITECTURE_RU.md) и [отчёте](reports/MODULARITY_RU.md).
+Загрузчик из `main` выбирает версию из `src/main/VERSION`. Скрипт релиза
+проверяет архив по встроенной контрольной сумме SHA-256. Самодостаточный
+`rp-single.sh` и остальные файлы сборки доступны в
+[релизах GitHub](https://github.com/fLex0id/reverse-proxy/releases).
+[Архитектура](docs/ARCHITECTURE_RU.md)
 
 ## Установка
 
@@ -97,13 +94,25 @@ bash <(curl -fsSL https://github.com/fLex0id/reverse-proxy/releases/download/v1.
 код; при неудавшемся восстановлении сохраняется резервная копия и её путь.
 Меню и изменяющие команды используют общую блокировку операций.
 
+Если stream-up не ответил на T2, автоматический режим продолжает проверять
+транспорты в заданном порядке. Вручную закреплённый режим при отказе остаётся
+закреплённым и блокирует выход. При действующем управлении VPS-2 владелец
+может проверить до трёх целей stream-up с откатом:
+
+```bash
+sudo rp sni stream-up
+```
+
+Для явного выбора передайте домен: `sudo rp sni stream-up www.iana.org`.
+При недоступном управляющем туннеле используйте консоль хостера.
+
 ## Обновление и восстановление
 
 На VPS-1 модульную миграцию можно запустить из текущего загрузчика через
 `bash rp.sh migrate` или из установленного `lab.23` одной командой:
 
 ```bash
-RP_URL=https://github.com/fLex0id/reverse-proxy/releases/download/v1.2.9-lab.25/rp-legacy-update.sh rp update
+RP_URL=https://github.com/fLex0id/reverse-proxy/releases/download/v1.2.9-lab.28/rp-legacy-update.sh rp update
 ```
 
 Для дальнейшего обновления модульной версии указывайте в `RP_URL` обычный
@@ -136,5 +145,5 @@ python3 tools/static-check.py
 Статические проверки требуют Bash, ShellCheck, Python 3 и pyflakes.
 Живые сценарии описаны в [lab/README.md](lab/README.md); они предназначены для
 выделенного стенда. Исходные конфигурации, ключи и захваты хранятся в исключённых
-из Git каталогах `lab/private` и `lab/artifacts`. В `reports/results` публикуются
+из Git каталогах `lab/private` и `lab/artifacts`. В `reports/archive/results` хранятся
 результаты без секретов. Старые неудачные прогоны сохраняются рядом с исправленными.
