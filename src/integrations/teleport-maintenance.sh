@@ -211,6 +211,7 @@ teleport_rotate_cert() (
   ((${#fields[@]} == 4)) && [[ ${fields[0]} == *:4443 ]] || return 1
   proxy=${fields[0]%:4443}
   teleport_domain_ok "$proxy" && systemctl is-active --quiet teleport || return 1
+  [[ -f $cert && -f $key ]] || { err "Укажите файлы сертификата и закрытого ключа."; return 1; }
   install -d -m 700 /etc/teleport/rp-certificates /var/lib/teleport-rp/cert-backups || return 1
   dir=$(mktemp -d /etc/teleport/rp-certificates/set.XXXXXXXX) || return 1
   backup=; candidate=; local changed=0 committed=0

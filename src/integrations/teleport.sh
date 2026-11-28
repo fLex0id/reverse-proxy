@@ -215,7 +215,8 @@ cmd_teleport() (
   if [[ $role == cluster ]]; then
     ask cert "Абсолютный путь к fullchain PEM" "" '^/'
     ask key "Абсолютный путь к закрытому ключу PEM" "" '^/'
-    install -m 600 "$cert" "$dir/fullchain.pem" && install -m 600 "$key" "$dir/key.pem" &&
+    [[ -f $cert && -f $key ]] &&
+      install -m 600 "$cert" "$dir/fullchain.pem" && install -m 600 "$key" "$dir/key.pem" &&
       teleport_validate_keypair "$proxy" "$dir/fullchain.pem" "$dir/key.pem" "$dir" ||
       { err "Проверьте доверие к сертификату, имя прокси и соответствие ключа."; return 1; }
     choose access "Кому разрешить вход на TCP/4443?" all \

@@ -1,4 +1,5 @@
 """Checks for idle failback and Teleport maintenance without live services."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -122,3 +123,52 @@ teleport_rp_port_free 4443
                     result = self.run_helper("teleport_validate_keypair", name, cert, pair, temp,
                                              SSL_CERT_FILE=str(ca))
                     self.assertEqual(result.returncode == 0, permitted, result.stderr)
+
+    def test_rotation_restores_old_config_when_teleport_fails_to_restart(self):
+        with tempfile.TemporaryDirectory() as work:
+            temp = Path(work)
+            (temp / "etc").mkdir()
+            (temp / "state").mkdir()
+            old_cert = temp / "old.pem"
+            old_key = temp / "old.key"
+            old_cert.write_text("old public test data\n")
+            old_key.write_text("old private test data\n")
+            old = temp / "etc/teleport.yaml"
+            config = {
+                "teleport": {"nodename": "test"},
+                "proxy_service": {"public_addr": "proxy.example:4443",
+                                  "https_keypairs": [{"cert_file": str(old_cert), "key_file": str(old_key)}]},
+            }
+            original = json.dumps(config).encode()
+            old.write_bytes(original)
+            new_cert = temp / "new.pem"
+            new_key = temp / "new.key"
+            new_cert.write_text("new public test data\n")
+            new_key.write_text("new private test data\n")
+            src = (ROOT / "src/integrations/teleport-maintenance.sh").read_text()
+            src = src.replace("/etc/.teleport.yaml.rp", str(temp / "etc/.teleport.yaml.rp"))
+            src = src.replace("/etc/teleport", str(temp / "etc/teleport"))
+            src = src.replace("/var/lib/teleport-rp", str(temp / "state"))
+            helper = temp / "maintenance.sh"
+            helper.write_text(src)
+            result = invoke(r'''
+set -uo pipefail
+source "$1"
+teleport_domain_ok() { :; }; teleport_validate_keypair() { :; }
+restorecon() { :; }; teleport() { :; }
+openssl() { echo 'SHA256 Fingerprint=candidate'; }
+teleport_wait_cluster() { :; }; warn() { echo "$*"; }; err() { echo "$*" >&2; }
+systemctl() {
+  [[ $1 != restart ]] && return 0
+  if [[ -f $TEST_STATE/first_restart_failed ]]; then return 0; fi
+  touch "$TEST_STATE/first_restart_failed"
+  return 1
+}
+teleport_rotate_cert "$2" "$3"
+''', helper, new_cert, new_key, TEST_STATE=str(temp / "state"))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Прежняя конфигурация Teleport восстановлена", result.stdout)
+            self.assertEqual(old.read_bytes(), original)
+            backups = list((temp / "state/cert-backups").glob("set.*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual((backups[0] / "fullchain.pem").read_bytes(), old_cert.read_bytes())
