@@ -109,6 +109,7 @@ Wants=network-online.target
 User=rp
 Group=rp
 # журнал без адресов клиентов (VPS-2), без обращения к серверу обновлений Hysteria
+LogNamespace=rp
 Environment=HYSTERIA_LOG_LEVEL=error
 Environment=HYSTERIA_DISABLE_UPDATE_CHECK=1
 ExecStart=$HY2_BIN server -c $3
@@ -128,6 +129,8 @@ EOF
 }
 units_vps1() {
   mkdir -p "$LIB" || return 1
+  install -d -m 755 /etc/systemd/journald@rp.conf.d &&
+    rp_journal_config >/etc/systemd/journald@rp.conf.d/90-rp-retention.conf || return 1
   cat >"$LIB/net-up.sh" <<'EOS' || return 1
 #!/usr/bin/env bash
 # Правила сети VPS-1: kill switch, TPROXY, метка выхода hy2. Идемпотентно.
@@ -136,8 +139,15 @@ nft -f /etc/rp/rp.nft || exit 1
 ip rule show | grep -q 'fwmark 0x1 lookup 100' || ip rule add fwmark 1 lookup 100 priority 90
 ip route replace local 0.0.0.0/0 dev lo table 100
 ip rule show | grep -q 'fwmark 0xff lookup 200' || ip rule add fwmark 255 lookup 200 priority 100
-# резервный запрет: если wg-exit упал, исходящий трафик с меткой не утекает в основную таблицу
-ip route replace prohibit default table 200 metric 1000
+# A present matching prohibition is safe and may belong to the operator.
+# Reserve a protocol identifier and record ownership only for our insert.
+if ! ip -4 route show table 200 2>/dev/null | grep -Eq '^prohibit default (.* )?metric 1000( |$)'; then
+  ip -4 route add prohibit default table 200 metric 1000 proto 99 || exit 1
+  if ! install -m 600 /dev/null /etc/rp/owned-prohibit-route; then
+    ip -4 route del prohibit default table 200 metric 1000 proto 99
+    exit 1
+  fi
+fi
 # Kernel replies after a socket closes have no SO_MARK. Keep resets sourced
 # from the inner WG address on the same fail-closed exit path.
 ip -4 rule show | grep -Eq 'from 10\.77\.0\.1(/32)? lookup 200' || ip -4 rule add from 10.77.0.1/32 lookup 200 priority 101 || exit 1
@@ -247,6 +257,7 @@ Wants=network-online.target
 [Service]
 User=rp
 Group=rp
+LogNamespace=rp
 Environment=XRAY_LOCATION_ASSET=$ASSETS
 ExecStart=$XRAY_BIN run -c $ETC/xray.json
 ExecStartPost=$LIB/route-restore.sh
@@ -559,7 +570,8 @@ vps1_install() {
   units_vps1 || die "Не удалось записать или применить службы и sysctl; установка остановлена"
   systemctl enable --now rp-echo >/dev/null 2>&1
   fw_open "$WG_PORT/udp"
-  fw_trust_if wg0; fw_trust_if wg-exit; selinux_fix
+  fw_trust_if wg0 && fw_trust_if wg-exit || die "Не удалось настроить зоны firewalld для интерфейсов rp"
+  selinux_fix
   systemctl enable rp-net rp-xray wg-quick@wg0 >/dev/null 2>&1
   run "Применение конфигурации" vps1_apply || die "Конфигурация не применилась (изменения откатены)"
   self_install || die "Конфигурация применена, но команду rp не удалось сохранить"

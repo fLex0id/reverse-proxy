@@ -18,13 +18,15 @@ class MigrationFailures(unittest.TestCase):
                 (root / name).mkdir()
             source = SINGLE.read_text().rsplit('main "$@"', 1)[0]
             source = source.replace('/etc/systemd/system/', tmp + '/systemd/').replace('/etc/sysctl.d/', tmp + '/sysctl/')
+            source = source.replace('/etc/systemd/journald@rp.conf.d', tmp + '/journal')
             (root / 'functions').write_text(source)
             (root / 'rp.conf').write_text('ROLE="vps1"\nCONF_VER="2"\nTRANSPORT_ORDER="reality-xhttp2"\n')
             targets = {'net-script': 'lib/net-up.sh', 'net-unit': 'systemd/rp-net.service',
                        'sync-unit': 'systemd/rp-route-sync.service', 'echo-unit': 'systemd/rp-echo.service',
-                       'transport-unit': 'systemd/rp-hy2.service', 'sysctl-file': 'sysctl/99-rp.conf'}
+                       'transport-unit': 'systemd/rp-hy2.service', 'sysctl-file': 'sysctl/99-rp.conf',
+                       'journal': 'journal/90-rp-retention.conf'}
             if units and failure in targets:
-                (root / targets[failure]).mkdir()  # a real redirection failure, even as root
+                (root / targets[failure]).mkdir(parents=True)  # a real redirection failure, even as root
             script = r'''
 source "$TEST_DIR/functions"
 ETC=$TEST_DIR; CONF=$ETC/rp.conf; LIB=$ETC/lib; STATE=$ETC/state; BK_DIR=$ETC/backup
@@ -54,7 +56,7 @@ systemctl() {
 
     def test_unit_generation_errors_are_not_masked(self):
         for failure in ['net-script', 'net-unit', 'sync-unit', 'echo-unit', 'transport-unit',
-                        'sysctl-file', 'sysctl-apply', 'unit-reload']:
+                        'sysctl-file', 'sysctl-apply', 'unit-reload', 'journal']:
             with self.subTest(failure=failure):
                 result = self.attempt(failure, units=True)
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)

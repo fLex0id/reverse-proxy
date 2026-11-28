@@ -56,6 +56,13 @@ main() {
     diag) need_root; lock; cmd_diag_report "$@" ;;
     transports) need_root; cmd_transports ;;
     tunnel) need_root; [[ ${1:-status} == status ]] || lock; cmd_tunnel "$@" ;;
+    failback)
+      need_root; need_vps1
+      case ${1:-status} in
+        status) vps2_read '/usr/local/bin/rp failback status' ;;
+        passive|active|idle) lock; vps2_run "/usr/local/bin/rp failback $1" ;;
+        *) err "rp failback [status|passive|active|idle]"; return 2 ;;
+      esac ;;
     _route_sync) need_root; need_vps1; route_sync ;;
     prune) need_root; lock; cmd_prune ;;
     dns) need_root; lock; cmd_dns "$@" ;;

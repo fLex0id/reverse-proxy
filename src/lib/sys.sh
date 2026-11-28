@@ -36,7 +36,63 @@ fw_open() { # идемпотентно и без ALREADY_ENABLED; одна яв�
   return 0
 }
 fw_close() { [[ $(fw_kind) == firewalld && $1 =~ ^[0-9] ]] || return 0; firewall-cmd --permanent --remove-port="$1" >/dev/null 2>&1; firewall-cmd --remove-port="$1" >/dev/null 2>&1; return 0; }
-fw_trust_if() { [[ $(fw_kind) == firewalld ]] || return 0; firewall-cmd --permanent --zone=trusted --add-interface="$1" >/dev/null 2>&1; firewall-cmd --zone=trusted --add-interface="$1" >/dev/null 2>&1; return 0; }
+fw_trust_if() {
+  [[ $(fw_kind) == firewalld ]] || return 0
+  local iface=$1 scope mark
+  local -a flags
+  for scope in permanent runtime; do
+    flags=(--zone=trusted)
+    if [[ $scope == permanent ]]; then flags+=(--permanent); fi
+    mark=$ETC/owned-firewalld-$scope-$iface
+    if firewall-cmd "${flags[@]}" --query-interface="$iface" >/dev/null 2>&1; then continue; fi
+    firewall-cmd "${flags[@]}" --add-interface="$iface" >/dev/null || return 1
+    if ! install -m 600 /dev/null "$mark"; then
+      firewall-cmd "${flags[@]}" --remove-interface="$iface" >/dev/null || true
+      return 1
+    fi
+  done
+}
+
+fw_remove_owned_trust() {
+  local iface scope mark tool rc
+  local -a flags
+  for iface in wg0 wg-exit; do
+    for scope in permanent runtime; do
+      mark=$ETC/owned-firewalld-$scope-$iface
+      [[ -f $mark ]] || continue
+      flags=(--zone=trusted)
+      tool=firewall-cmd
+      if [[ $(fw_kind) == firewalld ]]; then
+        if [[ $scope == permanent ]]; then flags+=(--permanent); fi
+      elif [[ $scope == permanent ]]; then
+        tool=firewall-offline-cmd
+      else
+        rm -f -- "$mark" || return 1
+        continue
+      fi
+      rc=0
+      "$tool" "${flags[@]}" --query-interface="$iface" >/dev/null || rc=$?
+      case $rc in
+        0) "$tool" "${flags[@]}" --remove-interface="$iface" >/dev/null || return 1 ;;
+        1) : ;;
+        *) return 1 ;;
+      esac
+      rm -f -- "$mark" || return 1
+    done
+  done
+}
+
+rp_journal_config() {
+  cat <<'RP_JOURNAL_CONFIG'
+[Journal]
+Storage=persistent
+MaxRetentionSec=7day
+MaxFileSec=1day
+SystemMaxUse=32M
+RuntimeMaxUse=16M
+ForwardToSyslog=no
+RP_JOURNAL_CONFIG
+}
 selinux_fix() { command -v restorecon >/dev/null && restorecon -R "$ETC" "$LIB" "$STATE" /usr/local/bin 2>/dev/null; return 0; }
 pkg_install() {
   local p; for p in "$@"; do rpm -q "$p" >/dev/null 2>&1 || dnf -y install "$p" || return 1; done

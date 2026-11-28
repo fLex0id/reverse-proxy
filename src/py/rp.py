@@ -396,7 +396,7 @@ def xray_server(cfg):
         dns_servers.append({"address": address, "finalQuery": idx == len(remotes) - 1})
 
     routing = {"domainStrategy": "AsIs", "rules": rules}
-    res = {"log": {"loglevel": "warning", "access": "none"},
+    res = {"log": {"loglevel": "none", "access": "none", "dnsLog": False},
            "dns": {"tag": "dns-in", "servers": dns_servers,
                    "queryStrategy": "UseIPv4", "disableFallbackIfMatch": True},
            "inbounds": inb, "outbounds": out, "routing": routing}
@@ -632,7 +632,7 @@ def xray_client(cfg, t):
     rules += [{"type": "field", "inboundTag": ["r-in"], "ip": ["geoip:private"], "outboundTag": "block"},
               {"type": "field", "inboundTag": ["r-in"], "outboundTag": "direct"}]
     return json.dumps({
-        "log": {"loglevel": "warning", "access": "none"},
+        "log": {"loglevel": "none", "access": "none", "dnsLog": False},
         "inbounds": [{"tag": "probe-in", "listen": "127.0.0.1", "port": 7777, "protocol": "tunnel",
                       "settings": {"address": "127.0.0.1", "port": ECHO_PORT, "network": "tcp"}}],
         # Xray 26.x: freedom по умолчанию блокирует частные адреса (127.0.0.1…) для трафика reverse-входа —

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.2.9-rc.1 (candidate, NOT_READY)
+
+- Add idle-aware priority return using the client WireGuard byte counters and
+  the existing management connection. Keep manual selection and existing
+  failback settings.
+- Add Teleport certificate status, expiry checks and tested certificate
+  replacement with rollback. Add optional TCP/4443 source restrictions,
+  require local MFA and protect agents from accidental package upgrades.
+- Remove only recorded rp-owned firewall interface bindings and the marked
+  prohibit route on uninstall. Keep the binaries and logs with cleanup
+  instructions.
+- Disable Xray traffic logs, use rp-scoped journal retention for transport
+  services, and add backup, checksum and field verification instructions.
+
 ## 1.2.9-lab.30 (laboratory, NOT_READY)
 
 - Share the existing VPS-2 mutation lock during Teleport agent installation

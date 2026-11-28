@@ -29,9 +29,11 @@ BASE_PATHS = ['etc/rp', 'usr/local/lib/rp', 'usr/local/bin/rp',
               'usr/local/bin/xray', 'usr/local/bin/hysteria', 'usr/local/share/rp',
               'usr/local/bin/xray.new', 'usr/local/bin/hysteria.new',
               'etc/wireguard/rp-wg.conf', 'etc/sysctl.d/99-rp.conf',
+              'etc/systemd/journald@rp.conf.d/90-rp-retention.conf',
               'etc/firewalld/zones/rp-tunnel.xml',
               'etc/firewalld/policies/rp-tunnel-egress.xml']
-STATE_NAMES = ['mode', 'active', 'since', 'usable', 'results', 'mode-request', 'mode-result']
+STATE_NAMES = ['mode', 'active', 'since', 'usable', 'results', 'mode-request', 'mode-result',
+               'failback-policy']
 OWN_UNITS = ['rp-hy2.service', 'rp-hy2o.service', 'rp-xray@.service',
              'rp-watch.service', 'rp-nat.service', 'rp-rollback.service']
 TRANSPORTS = {'reality-xhttp', 'reality-xhttp2', 'hy2-wg', 'hy2o-wg'}

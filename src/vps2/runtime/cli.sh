@@ -126,21 +126,27 @@ tr_all() { echo "$TRANSPORT_ORDER"; }
 failback_policy() {
   local p
   p=$(cat "$STATE/failback-policy" 2>/dev/null || true)
-  case "$p" in active) echo active ;; *) echo passive ;; esac
+  case "$p" in active|idle) echo "$p" ;; *) echo passive ;; esac
 }
 cmd_failback() {
   local target=${1:-status} tmp
   case "$target" in
-    status) say "Failback: $(failback_policy) (passive = no interruption of healthy tunnel)" ;;
-    passive|active)
+    status)
+      printf 'failback=%s\n' "$(failback_policy)"
+      if [[ -r $STATE/failback-last-attempt ]]; then
+        read -r tmp <"$STATE/failback-last-attempt" || return 0
+        [[ ! $tmp =~ ^[0-9]{1,12}$ ]] || printf 'failback_last=%s\n' "$tmp"
+      fi ;;
+    passive|active|idle)
       if [[ $target == active ]]; then
         say "WARNING: active failback may briefly stop the healthy tunnel every 30 minutes." >&2
       fi
       tmp=$(mktemp "$STATE/.failback.XXXXXXXX") || return 1
       printf '%s\n' "$target" >"$tmp" && chmod 600 "$tmp" && mv -f "$tmp" "$STATE/failback-policy" || { rm -f "$tmp"; return 1; }
+      rm -f -- "$STATE/failback-idle"
       say "Failback policy: $target"
       ;;
-    *) say "Usage: rp failback [status|passive|active]" >&2; return 2 ;;
+    *) say "Usage: rp failback [status|passive|active|idle]" >&2; return 2 ;;
   esac
 }
 # Persistent on VPS-2; deliberately NOT stored in rp2.conf so 'rp push' preserves it.
@@ -413,8 +419,16 @@ cmd_mode() {
       cmd_mode request "$(cat /proc/sys/kernel/random/uuid)" "$sub"
       ;;
     status)
+      if [[ $id == 1 && $(failback_policy) == idle ]]; then
+        read -r tmp _ </proc/uptime
+        f=$(mktemp "$STATE/.failback-idle.XXXXXXXX") &&
+          { printf '%s\n' "${tmp%%.*}" >"$f" && mv -f -- "$f" "$STATE/failback-idle" || rm -f -- "$f"; }
+      elif [[ $id == 0 ]]; then
+        rm -f -- "$STATE/failback-idle"
+      fi
       say "mode=$(mode_get)"
       say "active=$(active)"
+      cmd_failback status
       if [[ -s $STATE/mode-request ]]; then
         read -r oldid oldchoice <"$STATE/mode-request" || true
         say "pending=$oldchoice"
@@ -580,7 +594,10 @@ cmd_status() {
   say "Версии: $(cmd_version)"
 }
 cmd_version() { echo "xray $(/usr/local/bin/xray version 2>/dev/null | awk 'NR==1{print $2}') hysteria $(/usr/local/bin/hysteria version 2>/dev/null | awk '/^Version:/{print $2}')"; }
-cmd_logs() { journalctl -u rp-watch -u rp-hy2 -u rp-hy2o -u 'rp-xray@*' -u wg-quick@rp-wg -n "${1:-80}" --no-pager; }
+cmd_logs() {
+  journalctl --namespace=rp -u rp-watch -u rp-hy2 -u rp-hy2o -u 'rp-xray@*' -n "${1:-80}" --no-pager
+  journalctl -u wg-quick@rp-wg -n "${1:-80}" --no-pager
+}
 restart_ready() {
   # Type=simple can report a successful start before the process immediately
   # exits. Verify the reverse tunnel, with a bounded lightweight probe; full
@@ -623,6 +640,7 @@ cmd_remove() {
     rm -f "/etc/systemd/system/$u"
   done
   rm -f /root/.rp-push.sh /etc/wireguard/rp-wg.conf
+  rm -f /etc/systemd/journald@rp.conf.d/90-rp-retention.conf
   rm -rf /usr/local/lib/rp /usr/local/share/rp "$ETC" "$STATE"
   [[ -f /root/.ssh/authorized_keys ]] && sed -i '/ rp@vps1$/d' /root/.ssh/authorized_keys
   nft delete table ip rp_nat 2>/dev/null; rm -f /etc/sysctl.d/99-rp.conf
@@ -631,7 +649,12 @@ cmd_remove() {
     firewall-cmd --permanent --delete-zone=rp-tunnel >/dev/null 2>&1 || true
     firewall-cmd --reload >/dev/null 2>&1 || true
   fi
-  systemctl daemon-reload; say "Удалено. Бинарники /usr/local/bin/{xray,hysteria,rp} оставлены; rm — вручную."
+  systemctl daemon-reload
+  say "Удалено. Сохранены /usr/local/bin/{rp,xray,hysteria} и журнал rp."
+  say 'Для полной очистки выполните от root:'
+  printf '%s\n' 'rm -f /usr/local/bin/{rp,xray,hysteria}' \
+    'systemctl stop systemd-journald@rp.service' \
+    'rm -rf -- "/var/log/journal/$(cat /etc/machine-id).rp" "/run/log/journal/$(cat /etc/machine-id).rp"'
 }
 cmd_confirm() {
   if [[ -f $STATE/transaction/state.json ]]; then
@@ -682,7 +705,7 @@ menu() {
 }
 if [[ ${1:-} == --ascii ]]; then RP_ASCII=1; export RP_ASCII; shift; fi
 case "${1:-menu}:${2:-}" in
-  mode:status|mode:result|mode:|ssh22:status|ssh22:) : ;;
+  mode:status|mode:result|mode:|ssh22:status|ssh22:|failback:status|failback:) : ;;
   select:*|restart:*|remove:*|fixnet:*|mode:*|failback:*|_setorder:*|ssh22:*)
     if [[ ${RP_TX_INTERNAL:-0} != 1 ]]; then
       exec 8>/run/rp-vps2-mutation.lock
@@ -697,6 +720,7 @@ case ${1:-menu} in
   test) t=$(active); t1_check "$t" && t2_check "$t" && t3_check "$t" && say "T1–T3: ок" ;;
   remove) cmd_remove ;; version) cmd_version ;; confirm) cmd_confirm ;; rollback) cmd_rollback ;;
   results) cmd_results ;; egress) cmd_egress ;; fixnet) cmd_fixnet ;; mode) shift; cmd_mode "$@" ;; failback) shift; cmd_failback "$@" ;; _setorder) shift; cmd_setorder "$@" ;;
+  teleport) if [[ ${2:-status} == status ]]; then /usr/local/lib/rp/teleport-status.sh; else say "rp teleport status"; exit 2; fi ;;
   ssh22) /usr/local/lib/rp/ssh22.sh "${2:-status}" ;;
   _func) func_ok "$(active)" ;;
   _fn) shift; "$@" ;;

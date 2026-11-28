@@ -19,6 +19,11 @@ STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
+FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs'} | PYTHON_FUNCTIONS
+POLISH_FILES = {Path('usr/local/lib/rp/teleport-status.sh'),
+                Path('etc/systemd/journald@rp.conf.d/90-rp-retention.conf')}
+POLISH_UNITS = {Path('etc/systemd/system/' + name + '.service')
+                for name in ('rp-hy2', 'rp-hy2o', 'rp-watch', 'rp-xray@')}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'
 OLD_SSH22_NOTICE = ('  rp_msg "SSH снаружи можно закрыть: доступ с VPS-1 по туннелю '
                     'сохранится (правило для 10.77.0.1)."\n').encode()
@@ -66,7 +71,7 @@ def python_payloads(defs, path, **env):
     payloads = {}
     for name in PYTHON_FUNCTIONS:
         payloads[name] = run_shell('source "$1" && "$2"', path, name, extra_env=env)
-    for definition in defs.values():
+    for name, definition in defs.items():
         for match in re.finditer(
                 rb"python3[^\n]*<<'((?:PY[A-Z_]*))'[^\n]*\n(.*?)^\1\n",
                 definition, re.M | re.S):
@@ -75,7 +80,10 @@ def python_payloads(defs, path, **env):
                 raise ValueError(f'duplicate Python heredoc {key}')
             payloads[key] = match[2]
         for match in re.finditer(rb"python3 -I -c '\n(.*?)^' ", definition, re.M | re.S):
-            payloads['route_api_override -c'] = match[1]
+            key = name + ' -c'
+            if key in payloads:
+                raise ValueError(f'duplicate inline Python in {name}')
+            payloads[key] = match[1]
     return payloads
 
 
@@ -115,6 +123,8 @@ def main():
                         help='Expect the owner-triggered SNI trial and watcher message')
     parser.add_argument('--allow-teleport', action='store_true',
                         help='Expect the optional Teleport command in the help')
+    parser.add_argument('--allow-final-polish', action='store_true',
+                        help='Expect owner-approved failback, logging and uninstall changes')
     args = parser.parse_args()
     baseline = subprocess.check_output(['git', 'show', args.baseline + ':rp.sh'],
                                        cwd=ROOT, text=True)
@@ -145,11 +155,14 @@ def main():
             differences |= EXPLICIT_SNI_FUNCTIONS
         if args.allow_teleport:
             differences |= TELEPORT_FUNCTIONS
+        if args.allow_final_polish:
+            differences |= FINAL_POLISH_FUNCTIONS
+        python_differences = PYTHON_FUNCTIONS if args.allow_final_polish else set()
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),
             compare('Bundle Bash', old_defs, mod_defs, differences | PYTHON_FUNCTIONS),
-            compare('rp-single.sh Python', old_python, python_payloads(single_defs, single), set()),
-            compare('Bundle Python', old_python, python_payloads(mod_defs, module, **env), set()),
+            compare('rp-single.sh Python', old_python, python_payloads(single_defs, single), python_differences),
+            compare('Bundle Python', old_python, python_payloads(mod_defs, module, **env), python_differences),
         ]
         # Also compare the generated VPS-2 tree and complete installer output,
         # including embedded Bash functions and executable-file permissions.
@@ -163,12 +176,26 @@ def main():
             permitted = {Path('usr/local/bin/rp')} if args.allow_vps2_ssh22 or args.allow_explicit_sni else set()
             if args.allow_explicit_sni:
                 permitted.add(Path('usr/local/lib/rp/watch.sh'))
+            if args.allow_final_polish:
+                additions |= POLISH_FILES
+                permitted |= POLISH_UNITS
+                permitted.add(Path('usr/local/lib/rp/transaction.py'))
+                permitted.add(Path('usr/local/lib/rp/watch.sh'))
             same = generated.keys() == original.keys() | additions
             if same:
                 same = all(path.stat().st_mode == generated[rel].stat().st_mode and
                            (rel in permitted or path.read_bytes() == generated[rel].read_bytes())
                            for rel, path in original.items())
-            if same and args.allow_explicit_sni:
+            if same and args.allow_final_polish:
+                watch = generated[Path('usr/local/lib/rp/watch.sh')]
+                same &= watch.read_bytes() == (ROOT / 'src/vps2/runtime/watch.sh').read_bytes()
+                for unit in POLISH_UNITS:
+                    data = generated[unit].read_bytes()
+                    data = data.replace(b'LogNamespace=rp\n', b'', 1).replace(b'Environment=HYSTERIA_LOG_LEVEL=error\n', b'', 1)
+                    same &= data == original[unit].read_bytes()
+                transaction = generated[Path('usr/local/lib/rp/transaction.py')]
+                same &= transaction.read_bytes() == (ROOT / 'src/py/transaction.py').read_bytes()
+            elif same and args.allow_explicit_sni:
                 watcher = Path('usr/local/lib/rp/watch.sh')
                 old_check = b'  fn t2_check "$t" || return 1\n'
                 new_check = (b'  if ! fn t2_check "$t"; then\n'
@@ -180,8 +207,10 @@ def main():
                         for p in (work / 'old').rglob('*') if p.is_dir()}
             new_dirs = {p.relative_to(work / name): p.stat().st_mode
                         for p in (work / name).rglob('*') if p.is_dir()}
+            if args.allow_final_polish:
+                same &= new_dirs.pop(Path('etc/systemd/journald@rp.conf.d'), 0) & 0o777 == 0o755
             same &= old_dirs == new_dirs
-            if same and additions:
+            if same and args.allow_vps2_ssh22:
                 helper = generated[Path(SSH22_PATH)]
                 same = helper.read_bytes() == (ROOT / 'src/vps2/runtime/ssh22.sh').read_bytes()
                 same &= helper.stat().st_mode & 0o777 == 0o755
@@ -192,6 +221,11 @@ def main():
         old_installer = installer(old, fixture)
         for name, script, settings in [('single', single, {}), ('modular', module, env)]:
             generated = installer(script, fixture, **settings)
+            polish = 1
+            if args.allow_final_polish:
+                generated, polish = re.subn(
+                    rb'^  # BEGIN VPS2 IDLE DEFAULT\n.*?^  # END VPS2 IDLE DEFAULT\n',
+                    b'', generated, flags=re.M | re.S)
             if args.allow_vps2_ssh22:
                 generated, guard = re.subn(
                     rb'^  # BEGIN VPS2 SSH22 PUSH GUARD\n.*?^  # END VPS2 SSH22 PUSH GUARD\n',
@@ -199,9 +233,9 @@ def main():
                 generated, offer = re.subn(
                     rb'^  # BEGIN VPS2 SSH22 OFFER\n.*?^  # END VPS2 SSH22 OFFER\n',
                     OLD_SSH22_NOTICE, generated, flags=re.M | re.S)
-                same = guard == offer == 1 and old_installer == generated
+                same = guard == offer == polish == 1 and old_installer == generated
             else:
-                same = old_installer == generated
+                same = polish == 1 and old_installer == generated
             print(f'VPS-2 installer with fixed payload ({name}): {"PASS" if same else "FAIL"}')
             results.append(same)
     raise SystemExit(0 if all(results) else 1)

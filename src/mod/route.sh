@@ -172,6 +172,54 @@ route_reconcile_snapshot() { # snapshot returned by VPS-2; can be called with rp
   [[ $old == "$target" ]] || note "Синхронизирован маршрут VPS-1: $act → $target (exit и rev)"
   return 0
 }
+# Called at the existing route-sync cadence. Sample plaintext WireGuard
+# interface counters, which exclude underlay keepalives and health probes.
+failback_idle_sample() {
+  local path=$STATE/failback-traffic now rx tx total prior=0 bytes=0 quiet=0 config=
+  local rate duration window elapsed tmp sig start end hour minute utc
+  rate=$(cf FAILBACK_IDLE_BPS 0)
+  duration=$(cf FAILBACK_IDLE_SECONDS 120)
+  window=$(cf FAILBACK_WINDOW_UTC)
+  [[ ! -e $STATE/route-transition ]] || { rm -f -- "$path"; return 1; }
+  if [[ $window =~ ^([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])$ ]]; then
+    start=$((60 * 10#${BASH_REMATCH[1]} + 10#${BASH_REMATCH[2]}))
+    end=$((60 * 10#${BASH_REMATCH[3]} + 10#${BASH_REMATCH[4]}))
+    read -r hour minute < <(date -u '+%H %M') || return 1
+    utc=$((60 * 10#$hour + 10#$minute))
+    if (( (start < end && utc >= start && utc < end) ||
+          (start > end && (utc >= start || utc < end)) )); then
+      rm -f -- "$path"
+      return 0
+    fi
+  fi
+  if ! [[ $rate =~ ^(0|[1-9][0-9]{0,6})$ && $duration =~ ^[1-9][0-9]{0,4}$ ]] ||
+     ((duration < 30 || duration > 86400)); then
+    rm -f -- "$path"
+    return 1
+  fi
+  read -r now _ </proc/uptime || return 1
+  now=${now%%.*}
+  read -r rx </sys/class/net/wg0/statistics/rx_bytes || return 1
+  read -r tx </sys/class/net/wg0/statistics/tx_bytes || return 1
+  [[ $now =~ ^[0-9]{1,12}$ && $rx =~ ^[0-9]{1,18}$ && $tx =~ ^[0-9]{1,18}$ ]] || return 1
+  total=$((rx + tx)); sig=$rate:$duration
+  if [[ -r $path ]]; then read -r prior bytes quiet config <"$path" || true; fi
+  if [[ $prior =~ ^[0-9]{1,12}$ && $bytes =~ ^[0-9]{1,19}$ && $quiet =~ ^[0-9]{1,12}$ && $config == "$sig" ]] &&
+     ((prior <= now && quiet <= prior && total >= bytes)); then
+    elapsed=$((now - prior))
+    if ((elapsed > 12 || total - bytes > rate * elapsed)); then quiet=$now; fi
+  else
+    quiet=$now
+  fi
+  tmp=$(mktemp "$STATE/.failback-traffic.XXXXXXXX") || return 1
+  if ! printf '%s %s %s %s\n' "$now" "$total" "$quiet" "$sig" >"$tmp" ||
+     ! mv -f -- "$tmp" "$path"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  ((now - quiet >= duration))
+}
+
 route_sync() {
   [[ $(cf ROLE) == vps1 ]] || return 1
   exec 7>/run/rp.lock
@@ -179,8 +227,9 @@ route_sync() {
   if [[ -f $STATE/migration/state.json ]]; then
     (exec 9>&7; python3 "$STATE/migration/runner.py" guard) >/dev/null 2>&1 || return 0
   fi
-  local snapshot
-  snapshot=$(RP_READ_RETRIES=1 vps2_read '/usr/local/bin/rp mode status' 2>/dev/null) || return 0
+  local snapshot idle=0
+  failback_idle_sample 2>/dev/null && idle=1
+  snapshot=$(RP_READ_RETRIES=1 vps2_read "/usr/local/bin/rp mode status $idle" 2>/dev/null) || return 0
   route_reconcile_snapshot "$snapshot"
 }
 route_sync_locked() {

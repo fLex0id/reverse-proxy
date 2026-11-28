@@ -44,6 +44,7 @@ teleport_check_ports() {
 teleport_rp_port_free() {
   local p=$1 sockets
   [[ $p =~ ^[0-9]+$ ]] || return 0
+  command -v teleport >/dev/null || return 0
   sockets=$(ss -Hltp "sport = :$p") || return 1
   if [[ $sockets == *'("teleport",'* ]] ||
      { [[ $p == 4443 || $p == 3022 || $p == 3025 ]] &&
@@ -95,6 +96,7 @@ print(json.dumps({
     "version": "v3",
     "teleport": {"nodename": node},
     "auth_service": {"enabled": True, "cluster_name": proxy,
+                     "authentication": {"type": "local", "second_factors": ["otp"]},
                      "listen_addr": "127.0.0.1:3025", "proxy_listener_mode": "multiplex"},
     "proxy_service": {"enabled": True, "web_listen_addr": "0.0.0.0:4443",
                       "public_addr": f"{proxy}:4443",
@@ -122,8 +124,8 @@ CONFIG
 }
 
 teleport_wait_cluster() {
-  local proxy=$1 n
-  for n in {1..45}; do
+  local proxy=$1 attempts=${2:-45} n
+  for ((n=0; n<attempts; n++)); do
     if systemctl is-active --quiet teleport && tctl status >/dev/null 2>&1 &&
       curl -4fsS --noproxy '*' --max-time 5 --resolve "$proxy:4443:127.0.0.1"         "https://$proxy:4443/webapi/ping" >/dev/null 2>&1; then return 0; fi
     sleep 2
@@ -134,8 +136,20 @@ teleport_wait_cluster() {
 teleport_admin() {
   local user='' login=''
   [[ -t 0 && -t 1 ]] || { err "Откройте интерактивный терминал для приглашения."; return 1; }
+  tctl get cluster_auth_preference --format=json 2>/dev/null | python3 -I -c '
+import json, sys
+data=json.load(sys.stdin)
+if isinstance(data, list): data, = data
+spec=data["spec"]
+factors=spec.get("second_factors") or []
+legacy=spec.get("second_factor")
+if (legacy in ("off", "optional") or
+        not ((factors and all(factor in ("otp", "webauthn") for factor in factors)) or
+             (not factors and legacy in ("on", "otp", "webauthn")))):
+    sys.exit(1)
+' || { err "Проверьте, что для локального входа Teleport обязателен второй фактор."; return 1; }
   ask user "Имя администратора Teleport" admin '^[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}$'
-  ask login "Существующий пользователь Linux" root '^[a-z_][a-z0-9_.-]{0,31}$'
+  ask login "Существующий пользователь Linux, которого вы хотите разрешить" "" '^[a-z_][a-z0-9_.-]{0,31}$'
   id "$login" >/dev/null || return 1
   tctl users add "$user" --roles=editor,access --logins="$login"
 }
@@ -149,8 +163,21 @@ cmd_teleport() (
   set +x
   umask 077
   local role=${1:-cluster} proxy='' node='' cert='' key='' token='' dir version cluster_version
+  local deployment='' access='' agent_address='' allowed=''
   local LOG=/var/log/teleport-rp-install.log
   case $role in
+    status|cert)
+      [[ -r /var/lib/teleport-rp/role ]] || { err "Teleport не установлен через rp."; return 1; }
+      read -r deployment </var/lib/teleport-rp/role || return 1
+      if [[ $role == status && ( $deployment == cluster || $deployment == agent ) ]]; then
+        teleport_status "$deployment"
+      elif [[ $role == cert && $deployment == cluster && $# == 3 ]]; then
+        teleport_rotate_cert "$2" "$3"
+      else
+        err "На VPS-1 используйте rp teleport cert <fullchain> <key>."
+        return 2
+      fi
+      return ;;
     admin|token)
       [[ -r /var/lib/teleport-rp/role && $(</var/lib/teleport-rp/role) == cluster ]] ||
         { err "Сначала установите кластер Teleport."; return 1; }
@@ -165,7 +192,7 @@ cmd_teleport() (
         err "Обновление VPS-2 не завершено. Сначала подтвердите его или выполните откат."
         return 1
       } ;;
-    *) err "rp teleport cluster|agent|admin|token"; return 2 ;;
+    *) err "rp teleport cluster|agent|admin|token|status|cert"; return 2 ;;
   esac
   os_check
   [[ $(uname -m) == x86_64 && -d /run/systemd/system ]] ||
@@ -188,20 +215,25 @@ cmd_teleport() (
   if [[ $role == cluster ]]; then
     ask cert "Абсолютный путь к fullchain PEM" "" '^/'
     ask key "Абсолютный путь к закрытому ключу PEM" "" '^/'
-    [[ -f $cert && -f $key ]] &&
-      openssl verify -purpose sslserver -verify_hostname "$proxy" -untrusted "$cert" "$cert" >/dev/null &&
-      openssl pkey -in "$key" -passin pass: -pubout >"$dir/key.pub" &&
-      openssl x509 -in "$cert" -noout -pubkey >"$dir/cert.pub" &&
-      cmp -s "$dir/key.pub" "$dir/cert.pub" ||
+    install -m 600 "$cert" "$dir/fullchain.pem" && install -m 600 "$key" "$dir/key.pem" &&
+      teleport_validate_keypair "$proxy" "$dir/fullchain.pem" "$dir/key.pem" "$dir" ||
       { err "Проверьте доверие к сертификату, имя прокси и соответствие ключа."; return 1; }
-    teleport_cluster_config "$proxy" "$node" "$cert" "$key" >"$dir/config" || return 1
+    choose access "Кому разрешить вход на TCP/4443?" all \
+      "all|Открыть для всех|обычная установка" "list|Разрешить по списку|укажите также внешний адрес VPS-2"
+    if [[ $access == list ]]; then
+      ask agent_address "IPv4 или IPv6 VPS-2, видимый на VPS-1" "" '' "Введите IP-адрес" teleport_ip_ok
+      ask allowed "Адреса или сети администраторов через запятую" "$agent_address" '^[0-9A-Fa-f., :/]+$'
+      teleport_acl_rules "$agent_address" "$allowed" >"$dir/acl.nft" || return 1
+    else
+      warn "TCP/4443 будет открыт для всех адресов."
+    fi
+    teleport_cluster_config "$proxy" "$node" /etc/teleport/rp-certificates/initial/fullchain.pem \
+      /etc/teleport/rp-certificates/initial/key.pem >"$dir/config" || return 1
   else
-    curl -4fsS --noproxy '*' --max-time 15 "https://$proxy:4443/webapi/ping" >"$dir/ping.json" ||
+    cluster_version=$(teleport_ping_version "$proxy:4443") ||
       { err "Прокси недоступен по HTTPS с проверкой сертификата."; return 1; }
-    cluster_version=$(python3 -I -c 'import json,sys; print(json.load(sys.stdin)["server_version"].removeprefix("v"))' <"$dir/ping.json") ||
-      return 1
-    [[ $cluster_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && ${cluster_version%%.*} == "${version%%.*}" ]] ||
-      { err "Сначала выровняйте основные версии кластера и пакета."; return 1; }
+    [[ ${cluster_version%%.*} == "${version%%.*}" ]] && teleport_version_allowed "$version" "$cluster_version" ||
+      { err "Кластер $cluster_version должен быть обновлён до $version перед установкой агента."; return 1; }
     [[ -t 0 ]] || { err "Введите токен агента в интерактивном терминале."; return 1; }
     IFS= read -rs -p 'Одноразовый токен агента: ' token </dev/tty || return 1
     printf '\n'
@@ -210,19 +242,28 @@ cmd_teleport() (
   fi
   teleport_time_check || return 1
   yesno "Установить Teleport $version для $node через отдельный TCP/4443?" n || return 0
+  if [[ $role == agent ]]; then
+    run "Установка защиты версии агента" dnf -y install 'dnf-command(versionlock)' || return 1
+  fi
   teleport_install_package "$dir" "$version" || return 1
   [[ ! -e /etc/teleport.yaml && ! -L /etc/teleport.yaml ]] ||
     { err "Пакет создал /etc/teleport.yaml. Проверьте его перед продолжением."; return 1; }
-  teleport configure --test="$dir/config" || return 1
   if [[ $role == agent ]]; then
+    run "Закрепление версии Teleport на VPS-2" dnf -y versionlock add "teleport-$version" || return 1
     install -d -m 700 /etc/teleport && [[ ! -e /etc/teleport/join-token && ! -L /etc/teleport/join-token ]] ||
       return 1
     printf '%s' "$token" > /etc/teleport/join-token || return 1
     unset token
+  else
+    install -d -m 700 /etc/teleport/rp-certificates/initial &&
+      install -m 600 "$dir/fullchain.pem" "$dir/key.pem" /etc/teleport/rp-certificates/initial/ &&
+      restorecon -R /etc/teleport/rp-certificates || return 1
   fi
+  teleport configure --test="$dir/config" || return 1
   install -m 600 "$dir/config" /etc/teleport.yaml || return 1
   restorecon /etc/teleport.yaml || return 1
   if [[ $role == agent ]]; then restorecon /etc/teleport/join-token || return 1; fi
+  if [[ $access == list ]]; then teleport_install_acl "$dir/acl.nft" || return 1; fi
   run "Запуск Teleport" systemctl enable --now teleport || return 1
   if [[ $role == cluster ]]; then
     teleport_wait_cluster "$proxy" || { systemctl disable --now teleport; return 1; }
@@ -233,5 +274,6 @@ cmd_teleport() (
     systemctl is-active --quiet teleport || { err "Агент остановился. Проверьте journalctl -u teleport."; return 1; }
     ok "Агент запущен. На VPS-1 подтвердите его регистрацию командой tctl nodes ls."
   fi
-  install -d -m 700 /var/lib/teleport-rp && printf '%s\n' "$role" > /var/lib/teleport-rp/role
+  install -d -m 700 /var/lib/teleport-rp && printf '%s\n' "$role" > /var/lib/teleport-rp/role || return 1
+  if [[ $role == cluster ]]; then teleport_cert_timer || return 1; fi
 )

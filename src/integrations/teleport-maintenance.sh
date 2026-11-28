@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# Local maintenance for the independent, rp-installed Teleport deployment.
+
+teleport_config_fields() {
+  python3 -I - /etc/teleport.yaml "$1" <<'TP_FIELDS'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as stream:
+    config = json.load(stream)
+if sys.argv[2] == "cluster":
+    proxy = config["proxy_service"]
+    keypair, = proxy["https_keypairs"]
+    values = (proxy["public_addr"], keypair["cert_file"], keypair["key_file"],
+              config["teleport"]["nodename"])
+else:
+    values = (config["teleport"]["proxy_server"],)
+for value in values:
+    if not value or any(char in value for char in "\r\n\0"):
+        raise ValueError("invalid Teleport configuration field")
+    print(value)
+TP_FIELDS
+}
+
+teleport_validate_keypair() {
+  local proxy=$1 cert=$2 key=$3 dir=$4
+  [[ -f $cert && -f $key ]] &&
+    openssl verify -purpose sslserver -verify_hostname "$proxy" -untrusted "$cert" "$cert" >/dev/null &&
+    openssl pkey -in "$key" -passin pass: -pubout >"$dir/key.pub" &&
+    openssl x509 -in "$cert" -noout -pubkey >"$dir/cert.pub" &&
+    cmp -s "$dir/key.pub" "$dir/cert.pub"
+}
+
+teleport_cert_warning() {
+  local -a fields=()
+  [[ -r /var/lib/teleport-rp/role && $(</var/lib/teleport-rp/role) == cluster ]] || return 0
+  mapfile -t fields < <(teleport_config_fields cluster 2>/dev/null)
+  if ((${#fields[@]} != 4)) || ! openssl x509 -in "${fields[1]}" -noout -enddate >/dev/null 2>&1; then
+    printf '%s\n' 'Teleport: не удалось прочитать сертификат прокси.'
+  elif ! openssl x509 -in "${fields[1]}" -noout -checkend 1814400 >/dev/null 2>&1; then
+    printf '%s\n' 'Teleport: сертификат истёк или истекает в ближайшие 21 день.'
+  fi
+}
+
+teleport_cert_timer() {
+  install -d -m 755 /usr/local/libexec || return 1
+  {
+    printf '#!/usr/bin/env bash\nset -uo pipefail\n'
+    declare -f teleport_config_fields teleport_cert_warning
+    printf 'teleport_cert_warning\n'
+  } > /usr/local/libexec/teleport-rp-cert-check || return 1
+  chmod 755 /usr/local/libexec/teleport-rp-cert-check || return 1
+  cat > /etc/systemd/system/teleport-rp-cert-check.service <<'TP_CERT_SERVICE' || return 1
+[Unit]
+Description=Check the Teleport proxy certificate expiry
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/teleport-rp-cert-check
+SyslogLevel=warning
+TP_CERT_SERVICE
+  cat > /etc/systemd/system/teleport-rp-cert-check.timer <<'TP_CERT_TIMER' || return 1
+[Unit]
+Description=Daily check of the Teleport proxy certificate
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+TP_CERT_TIMER
+  restorecon /usr/local/libexec/teleport-rp-cert-check /etc/systemd/system/teleport-rp-cert-check.{service,timer} &&
+    systemctl daemon-reload && systemctl enable --now teleport-rp-cert-check.timer
+}
+
+teleport_ping_version() {
+  local address=$1 location=${2:-remote}
+  local -a resolve=()
+  if [[ $location == local ]]; then resolve=(--resolve "$address:127.0.0.1"); fi
+  curl -fsS --noproxy '*' --connect-timeout 5 --max-time 8 "${resolve[@]}" "https://$address/webapi/ping" |
+    python3 -I -c 'import json,re,sys
+v=json.load(sys.stdin).get("server_version", "").removeprefix("v")
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v): sys.exit(1)
+print(v)'
+}
+
+teleport_version_allowed() {
+  python3 -I -c 'import re,sys
+versions=sys.argv[1:]
+if not all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) for v in versions): sys.exit(1)
+agent,cluster=(tuple(map(int, v.split("."))) for v in versions)
+sys.exit(agent > cluster)' "$1" "$2"
+}
+
+teleport_status() {
+  local role=$1 local_version cluster_version='' epoch end notice
+  local -a fields=()
+  local_version=$(rpm -q --qf '%{VERSION}\n' teleport 2>/dev/null) || local_version='нет пакета'
+  printf 'Teleport  %s\nСлужба  %s\n' "$role" "$(systemctl is-active teleport 2>/dev/null || true)"
+  mapfile -t fields < <(teleport_config_fields "$role" 2>/dev/null)
+  if [[ $role == cluster ]]; then
+    printf 'Пакет кластера  %s\n' "$local_version"
+    if ((${#fields[@]} == 4)); then
+      cluster_version=$(teleport_ping_version "${fields[0]}" local 2>/dev/null) || cluster_version='недоступен'
+      end=$(openssl x509 -in "${fields[1]}" -noout -enddate 2>/dev/null) || end=
+      epoch=${end#notAfter=}
+      printf 'Версия работающего кластера  %s\nСертификат действует до  %s\n' \
+        "$cluster_version" "${epoch:-неизвестно}"
+      notice=$(teleport_cert_warning)
+      [[ -z $notice ]] || printf '%s\n' "$notice"
+      tctl nodes ls --format=json 2>/dev/null | python3 -I -c 'import json,re,sys
+try: nodes=json.load(sys.stdin)
+except ValueError: sys.exit(1)
+versions=set()
+for node in nodes:
+    spec=node.get("spec", {})
+    if spec.get("hostname") == sys.argv[1]: continue
+    version=spec.get("version", "").removeprefix("v")
+    if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version): versions.add(version)
+print("Версии подключённых агентов  " + (", ".join(sorted(versions)) or "нет данных"))' "${fields[3]}" ||
+        printf '%s\n' 'Версии подключённых агентов  нет данных'
+    fi
+  else
+    printf 'Пакет агента  %s\n' "$local_version"
+    if ((${#fields[@]} == 1)); then
+      cluster_version=$(teleport_ping_version "${fields[0]}" 2>/dev/null) || cluster_version='недоступен'
+      printf 'Версия работающего кластера  %s\n' "$cluster_version"
+      if [[ $cluster_version != недоступен ]] && ! teleport_version_allowed "$local_version" "$cluster_version"; then
+        printf '%s\n' 'Предупреждение  версия агента выше версии кластера или неизвестна.' >&2
+      fi
+    fi
+  fi
+  printf '%s\n' 'Порядок обновления  сначала VPS-1, затем VPS-2. На VPS-2 выбирайте версию не выше версии кластера.'
+}
+
+
+teleport_ip_ok() {
+  python3 -I -c 'import ipaddress,sys
+if "%" in sys.argv[1]: sys.exit(1)
+try: addr=ipaddress.ip_address(sys.argv[1])
+except ValueError: sys.exit(1)
+sys.exit(addr.is_unspecified or addr.is_loopback or addr.is_multicast)' "$1"
+}
+
+teleport_acl_rules() {
+  python3 -I - "$@" <<'TP_ACL'
+import ipaddress
+import re
+import sys
+
+try:
+    agent = ipaddress.ip_address(sys.argv[1])
+    networks = [ipaddress.ip_network(agent)]
+    networks.extend(ipaddress.ip_network(word, strict=True)
+                    for word in re.split(r"[,\s]+", sys.argv[2].strip()) if word)
+    if any(network.prefixlen == 0 or "%" in str(network) for network in networks):
+        raise ValueError
+except ValueError:
+    sys.exit("Введите отдельные IP-адреса или сети CIDR.")
+print("""add table inet teleport_rp_acl
+delete table inet teleport_rp_acl
+table inet teleport_rp_acl {
+  chain ingress {
+    type filter hook prerouting priority -160; policy accept;
+    iifname "lo" return
+    fib daddr type != local return""")
+for network in dict.fromkeys(networks):
+    family = "ip" if network.version == 4 else "ip6"
+    print(f"    {family} saddr {network} tcp dport 4443 return")
+print("""    tcp dport 4443 counter drop
+  }
+}""")
+TP_ACL
+}
+
+teleport_install_acl() {
+  local source=$1 rules=/etc/teleport/rp-acl.nft
+  local unit=/etc/systemd/system/teleport-rp-acl.service
+  local dropin=/etc/systemd/system/teleport.service.d/90-rp-acl.conf
+  local nft_bin
+  nft_bin=$(command -v nft) || return 1
+  [[ ! -e $rules && ! -e $unit && ! -e $dropin ]] || return 1
+  "$nft_bin" -c -f "$source" || return 1
+  install -d -m 755 /etc/systemd/system/teleport.service.d &&
+    install -m 600 "$source" "$rules" || return 1
+  cat >"$unit" <<EOF_TP_ACL || return 1
+[Unit]
+Description=Teleport TCP/4443 source addresses
+Before=teleport.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=$nft_bin -f $rules
+ExecStop=$nft_bin delete table inet teleport_rp_acl
+EOF_TP_ACL
+  cat >"$dropin" <<'TP_ACL_DROPIN' || return 1
+[Unit]
+BindsTo=teleport-rp-acl.service
+After=teleport-rp-acl.service
+TP_ACL_DROPIN
+  restorecon "$rules" "$unit" "$dropin" && systemctl daemon-reload
+}
+
+teleport_rotate_cert() (
+  local cert=$1 key=$2 dir backup candidate proxy expected served
+  local -a fields=()
+  mapfile -t fields < <(teleport_config_fields cluster 2>/dev/null)
+  ((${#fields[@]} == 4)) && [[ ${fields[0]} == *:4443 ]] || return 1
+  proxy=${fields[0]%:4443}
+  teleport_domain_ok "$proxy" && systemctl is-active --quiet teleport || return 1
+  install -d -m 700 /etc/teleport/rp-certificates /var/lib/teleport-rp/cert-backups || return 1
+  dir=$(mktemp -d /etc/teleport/rp-certificates/set.XXXXXXXX) || return 1
+  backup=; candidate=; local changed=0 committed=0
+  trap '
+    if ((changed && ! committed)); then
+      if install -m 600 "$backup/config" "$candidate" && restorecon "$candidate" &&
+         mv -T -- "$candidate" /etc/teleport.yaml && systemctl restart teleport &&
+         teleport_wait_cluster "$proxy" 10; then
+        warn "Прежняя конфигурация Teleport восстановлена."
+      else
+        err "Автоматический запуск прежней конфигурации не удался. Копия находится в $backup."
+        changed=2
+      fi
+    fi
+    if ((! committed && changed != 2)); then rm -rf -- "$dir"; fi
+    if [[ -n $candidate ]]; then rm -f -- "$candidate"; fi
+  ' EXIT
+  trap 'exit 130' INT TERM
+  install -m 600 "$cert" "$dir/fullchain.pem" && install -m 600 "$key" "$dir/key.pem" &&
+    teleport_validate_keypair "$proxy" "$dir/fullchain.pem" "$dir/key.pem" "$dir" ||
+    { err "Проверьте имя прокси, цепочку доверия и пару сертификат/ключ."; return 1; }
+  rm -f -- "$dir/key.pub" "$dir/cert.pub"
+  backup=$(mktemp -d /var/lib/teleport-rp/cert-backups/set.XXXXXXXX) &&
+    install -m 600 /etc/teleport.yaml "$backup/config" &&
+    install -m 600 "${fields[1]}" "$backup/fullchain.pem" &&
+    install -m 600 "${fields[2]}" "$backup/key.pem" || return 1
+  candidate=$(mktemp /etc/.teleport.yaml.rp.XXXXXXXX) || return 1
+  python3 -I - "$candidate" "$dir" <<'TP_ROTATE' || return 1
+import json
+from pathlib import Path
+import sys
+
+path, directory = map(Path, sys.argv[1:])
+config = json.loads(Path("/etc/teleport.yaml").read_text())
+config["proxy_service"]["https_keypairs"] = [
+    {"cert_file": str(directory / "fullchain.pem"), "key_file": str(directory / "key.pem")}
+]
+path.write_text(json.dumps(config, indent=2) + "\n")
+TP_ROTATE
+  restorecon -R "$dir" && restorecon "$candidate" && teleport configure --test="$candidate" >/dev/null || return 1
+  expected=$(openssl x509 -in "$dir/fullchain.pem" -noout -fingerprint -sha256) || return 1
+  changed=1
+  if ! mv -T -- "$candidate" /etc/teleport.yaml || ! restorecon /etc/teleport.yaml ||
+     ! systemctl restart teleport || ! teleport_wait_cluster "$proxy" 15; then
+    err "Teleport не прошёл проверку HTTPS после замены."
+    return 1
+  fi
+  served=$(timeout 8 openssl s_client -connect 127.0.0.1:4443 -servername "$proxy" \
+    -verify_hostname "$proxy" -verify_return_error -showcerts </dev/null 2>/dev/null |
+    openssl x509 -noout -fingerprint -sha256) || return 1
+  [[ $served == "$expected" ]] || { err "Прокси не предъявил новый сертификат."; return 1; }
+  # shellcheck disable=SC2034 # observed by the EXIT trap
+  committed=1
+  teleport_cert_timer || { warn "Сертификат активен. Ежедневную проверку включить не удалось."; return 1; }
+  ok "Teleport предъявил новый сертификат. Прежний сохранён в $backup."
+)

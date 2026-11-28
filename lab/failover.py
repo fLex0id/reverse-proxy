@@ -31,7 +31,7 @@ try:
         if elapsed>=200:break
         time.sleep(1)
 finally:
-    r=run(a.lab2,'nft list table inet rp_lab_fault; nft delete table inet rp_lab_fault; systemctl stop '+cleanup_unit+'.timer; journalctl -u rp-watch --since "10 minutes ago" --no-pager')
+    r=run(a.lab2,'nft list table inet rp_lab_fault; nft delete table inet rp_lab_fault; systemctl stop '+cleanup_unit+'.timer; journalctl --namespace=rp -u rp-watch --since "10 minutes ago" --no-pager')
     (out/'watch-and-rule.log').write_text(r.stdout+r.stderr)
 (out/'result.json').write_text(json.dumps({'recovery_seconds':first_recovered,'sla_seconds':60,'result':'PASS' if first_recovered is not None and first_recovered<=60 else 'FAIL'},indent=2))
 print((out/'result.json').read_text(),flush=True)

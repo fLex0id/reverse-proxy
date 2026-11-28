@@ -36,7 +36,8 @@ PATHS = ['etc/rp', 'usr/local/lib/rp', 'usr/local/bin/rp', 'usr/local/bin/xray',
          'usr/local/bin/hysteria', 'usr/local/bin/xray.new', 'usr/local/bin/hysteria.new',
          'etc/wireguard/wg0.conf', 'etc/wireguard/wg-exit.conf',
          'etc/wireguard/wg0.conf.rp-new', 'etc/wireguard/wg-exit.conf.rp-new',
-         'etc/sysctl.d/99-rp.conf', 'var/lib/rp/assets'] + [
+         'etc/sysctl.d/99-rp.conf', 'var/lib/rp/assets',
+         'etc/systemd/journald@rp.conf.d/90-rp-retention.conf'] + [
              'etc/systemd/system/' + name for name in UNIT_FILES] + [
              'var/lib/rp/' + name for name in
              ['route-target', 'route-policy', 'route-transition', 'vps2-active-cache', 'linked']]

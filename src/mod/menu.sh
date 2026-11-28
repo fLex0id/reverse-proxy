@@ -108,6 +108,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp transports            транспорты и результаты их проверки на VPS-2
   rp tunnel [status|select|sync|recover ТРАНСПОРТ|auto|reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg]
                            автоматический режим или фиксация одного транспорта на VPS-2
+  rp failback [status|passive|active|idle]   политика возврата на приоритетный транспорт
   rp prune                 ручное исключение транспортов (по умолчанию НЕТ; сторож пробует все)
   rp dns [show|set СЕРВЕРЫ|ru [IPv4|yandex]|test]  зарубежные DoH и DNS РФ
   rp doctor                версии на обоих концах, выход
@@ -115,7 +116,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp upgrade [check|xray [версия]|hy2 [версия]|ru|self]   Xray, Hysteria2, списки, сам rp.sh (с откатом)
   rp ru update|on|off|proxy ДОМЕН|direct ДОМЕН|del ДОМЕН|status   списки РФ
   rp sni [хост…]           проверка кандидатов SNI/masquerade
-  rp teleport [cluster|admin|token]   отдельно установить и настроить доступ через Teleport
+  rp teleport [cluster|admin|token|status|cert]   отдельно установить и настроить доступ через Teleport
   rp apply | status | logs [N] | restart | uninstall
   rp --ascii               текстовое оформление для VNC/SPICE Linux-консоли
   rp version | help
