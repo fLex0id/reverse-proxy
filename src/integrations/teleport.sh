@@ -157,7 +157,14 @@ cmd_teleport() (
       "teleport_$role"
       return ;;
     cluster) need_vps1 ;;
-    agent) [[ -s /etc/rp/rp2.conf ]] || { err "Сначала установите роль VPS-2."; return 1; } ;;
+    agent)
+      [[ -s /etc/rp/rp2.conf ]] || { err "Сначала установите роль VPS-2."; return 1; }
+      exec 8>/run/rp-vps2-mutation.lock || return 1
+      flock -w 5 8 || { err "Другая операция VPS-2 уже выполняется."; return 1; }
+      [[ ! -f $STATE/transaction/pending ]] || {
+        err "Обновление VPS-2 не завершено. Сначала подтвердите его или выполните откат."
+        return 1
+      } ;;
     *) err "rp teleport cluster|agent|admin|token"; return 2 ;;
   esac
   os_check

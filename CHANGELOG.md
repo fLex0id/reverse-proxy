@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.9-lab.30 (laboratory, NOT_READY)
+
+- Share the existing VPS-2 mutation lock during Teleport agent installation
+  and refuse installation while an rp push is pending.
+
 ## 1.2.9-lab.29 (laboratory, NOT_READY)
 
 - Add an opt-in, package-managed Teleport installer. The node on VPS-2
