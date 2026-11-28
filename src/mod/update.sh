@@ -212,6 +212,10 @@ cmd_migrate() {
 }
 migrate_apply() {
   need_root; need_vps1
+  if [[ -n ${RP_SNI_TRIAL:-} ]]; then
+    sni_trial_apply "$RP_SNI_TRIAL" "${RP_SNI_OUTCOME:-}"
+    return
+  fi
   banner "Применение rp $SELF_VERSION" "обновление действующей конфигурации"
   mkdir -p "$STATE" "$BK_DIR" || die "Не удалось подготовить каталог миграции"
   chmod 755 "$STATE" && chmod 700 "$BK_DIR" || die "Не удалось защитить резервные копии"

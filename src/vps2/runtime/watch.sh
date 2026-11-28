@@ -54,7 +54,10 @@ allowed() { (( $(date +%s) >= ${blocked_until[$1]:-0} )); }
 try_transport() {
   local t=$1
   fn tr_start "$t" || return 1
-  fn t2_check "$t" || return 1
+  if ! fn t2_check "$t"; then
+    [[ $t != reality-xhttp ]] || log 'stream-up unavailable: no reply at T2; VPS-1: rp sni stream-up'
+    return 1
+  fi
   if ! fn t3_check "$t" >/dev/null; then
     # Short reverse-bridge warmup often affects only the first 200 KB probe.
     sleep 5

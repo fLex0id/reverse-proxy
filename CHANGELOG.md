@@ -2,6 +2,10 @@
 
 ## Unreleased (NOT_READY)
 
+- Provide an owner-triggered `rp sni stream-up` for up to three candidates,
+  with the existing VPS-1 migration and VPS-2 push rollback protections.
+  Report a stream-up T2 failure without changing manual fail-closed policy.
+
 - Show a short owner report from `rp diag`, using fixed labels that omit IPs,
   keys, and passwords. Preserve the private probes and their exit status.
 

@@ -138,7 +138,81 @@ sni_choose() { # sni_choose ПЕРЕМЕННАЯ «Заголовок» reality|
   return 0
 }
 
+# Called by the authenticated migration worker after it has saved VPS-1.
+sni_trial_apply() {
+  local host=$1 outcome=$2 results
+  [[ $host =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] || return 1
+  [[ $outcome == "$STATE"/sni-trial.* && -f $outcome && ! -L $outcome ]] || return 1
+  conf_set RXH_SNI "$host" || return 1
+  # Stage VPS-2 before reloading VPS-1, as in the existing key rotation flow.
+  push_start 25 || return 1
+  vps1_apply || return 1
+  push_wait && return 0
+  # A definite stream-up failure allows another trial. Lost contact and
+  # errors in other transports do not establish that the SNI was at fault.
+  [[ $(vps2_read 'test -e /var/lib/rp/transaction/pending && cat /var/lib/rp/push.rc' 2>/dev/null) == 0 ]] ||
+    return 1
+  results=$(tr_results) || return 1
+  if grep -Fxq 'reality-xhttp=fail:t2' <<<"$results"; then
+    printf '%s\n' t2 >"$outcome"
+  fi
+  return 1
+}
+
+sni_trial_rollback_vps2() {
+  local attempt
+  vps2_run 'systemd-run --quiet --collect --unit=rp-sni-rollback /usr/local/bin/rp rollback' ||
+    return 1
+  for ((attempt=0; attempt<30; attempt++)); do
+    if vps2_run 'test ! -e /var/lib/rp/transaction/pending && systemctl is-active --quiet rp-watch' \
+      >/dev/null 2>&1; then return 0; fi
+    sleep 3
+  done
+  return 1
+}
+
+cmd_sni_stream() (
+  need_root; lock; need_vps1
+  tr_has reality-xhttp || die "Stream-up выключен в настройках."
+  if (($# > 3)); then
+    err "Использование: rp sni stream-up [до трёх доменов]"
+    return 2
+  fi
+  local -a candidates=("$@")
+  local host outcome current tried=0
+  current=$(cf RXH_SNI)
+  if (($# == 0)); then candidates=("${SNI_STREAM_PREFERRED[@]}"); fi
+  if ! vps2_run 'test ! -e /var/lib/rp/transaction/pending' >/dev/null 2>&1; then
+    err "Нужна действующая связь с VPS-2 и завершённый предыдущий push. Если закреплённый транспорт не работает, используйте консоль VPS-2."
+    return 1
+  fi
+  yesno "Проверить до трёх SNI stream-up через rp push с откатом? Возможна краткая пауза" n || return 0
+  outcome=$(mktemp "$STATE/sni-trial.XXXXXXXX") || return 1
+  trap 'rm -f -- "$outcome"' EXIT
+  for host in "${candidates[@]}"; do
+    if (($# == 0)) && [[ $host == "$current" ]]; then continue; fi
+    if ! sni_stream_validate "$host"; then continue; fi
+    tried=$((tried + 1))
+    : >"$outcome" || return 1
+    note "Проверяю SNI stream-up «$host» (попытка $tried/3)"
+    if RP_SNI_TRIAL="$host" RP_SNI_OUTCOME="$outcome" cmd_migrate; then
+      ok "SNI stream-up «$host» подтверждена."
+      return 0
+    fi
+    lock
+    conf_load
+    if [[ $(cf RXH_SNI) != "$current" || $(<"$outcome") != t2 ]] || ! sni_trial_rollback_vps2; then
+      err "Результат или откат VPS-2 не подтверждён. У VPS-2 есть штатный таймер отката. Проверьте rp diag перед следующим запуском."
+      return 1
+    fi
+    warn "Stream-up с этой целью не ответил на T2. Прежняя конфигурация возвращена."
+  done
+  err "Подходящая цель не найдена. Для ручного выбора: rp sni stream-up ДОМЕН."
+  return 1
+)
+
 cmd_sni() { # rp sni [хост …] — проверка кандидатов (по умолчанию весь пул)
+  if [[ ${1:-} == stream-up ]]; then shift; cmd_sni_stream "$@"; return; fi
   local h
   local -a hosts=("$@")
   ((${#hosts[@]})) || hosts=("${SNI_RU[@]}" "${SNI_WORLD[@]}")

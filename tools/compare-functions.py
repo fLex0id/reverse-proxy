@@ -17,6 +17,7 @@ PYTHON_FUNCTIONS = {'migration_source', 'transaction_source', 'py_source'}
 SSH22_FUNCTIONS = {'vps2_files', 'vps2_installer'}
 STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
+EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'
 OLD_SSH22_NOTICE = ('  rp_msg "SSH снаружи можно закрыть: доступ с VPS-1 по туннелю '
                     'сохранится (правило для 10.77.0.1)."\n').encode()
@@ -109,6 +110,8 @@ def main():
                         help='Expect the stream-up-only SNI eligibility check')
     parser.add_argument('--allow-owner-diag', action='store_true',
                         help='Expect the owner diagnostic report entry points')
+    parser.add_argument('--allow-explicit-sni', action='store_true',
+                        help='Expect the owner-triggered SNI trial and watcher message')
     args = parser.parse_args()
     baseline = subprocess.check_output(['git', 'show', args.baseline + ':rp.sh'],
                                        cwd=ROOT, text=True)
@@ -135,6 +138,8 @@ def main():
             differences |= STREAM_SNI_FUNCTIONS
         if args.allow_owner_diag:
             differences |= OWNER_DIAG_FUNCTIONS
+        if args.allow_explicit_sni:
+            differences |= EXPLICIT_SNI_FUNCTIONS
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),
             compare('Bundle Bash', old_defs, mod_defs, differences | PYTHON_FUNCTIONS),
@@ -150,12 +155,22 @@ def main():
         for name in ('single', 'modular'):
             generated = {p.relative_to(work / name): p for p in (work / name).rglob('*') if p.is_file()}
             additions = {Path(SSH22_PATH)} if args.allow_vps2_ssh22 else set()
-            permitted = {Path('usr/local/bin/rp')} if args.allow_vps2_ssh22 else set()
+            permitted = {Path('usr/local/bin/rp')} if args.allow_vps2_ssh22 or args.allow_explicit_sni else set()
+            if args.allow_explicit_sni:
+                permitted.add(Path('usr/local/lib/rp/watch.sh'))
             same = generated.keys() == original.keys() | additions
             if same:
                 same = all(path.stat().st_mode == generated[rel].stat().st_mode and
                            (rel in permitted or path.read_bytes() == generated[rel].read_bytes())
                            for rel, path in original.items())
+            if same and args.allow_explicit_sni:
+                watcher = Path('usr/local/lib/rp/watch.sh')
+                old_check = b'  fn t2_check "$t" || return 1\n'
+                new_check = (b'  if ! fn t2_check "$t"; then\n'
+                             b"    [[ $t != reality-xhttp ]] || log 'stream-up unavailable: "
+                             b"no reply at T2; VPS-1: rp sni stream-up'\n"
+                             b'    return 1\n  fi\n')
+                same = generated[watcher].read_bytes().replace(new_check, old_check, 1) == original[watcher].read_bytes()
             old_dirs = {p.relative_to(work / 'old'): p.stat().st_mode
                         for p in (work / 'old').rglob('*') if p.is_dir()}
             new_dirs = {p.relative_to(work / name): p.stat().st_mode

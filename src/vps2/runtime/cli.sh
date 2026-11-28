@@ -302,6 +302,9 @@ diag() {
       if [[ $t == hy2* ]]; then
         say "    QUIC мог успешно подключиться, но WG handshake через UDP forwarding не состоялся."
         say "    Проверьте: wg show rp-wg; ip route get 10.77.0.1; ss -lunp; rp logs."
+      elif [[ $t == reality-xhttp ]]; then
+        say "    Stream-up недоступен: T2 не получил ответ через туннель."
+        say "    Для смены SNI запустите на VPS-1: rp sni stream-up"
       else say "    Reality/XHTTP: нет ответа через обратный канал; проверьте SNI, порт и журнал Xray"; fi ;;
     t3) say "    ${detail:-ошибка передачи}; причины: таймаут, XHTTP-режим, сеть или фильтрация. Логи: rp logs" ;;
   esac
