@@ -21,7 +21,7 @@ rand_between() {
 }
 activity_sleep() { sleep "$(rand_between "$WATCH_MIN" "$WATCH_MAX")"; }
 failback_permitted() {
-  local policy sampled now
+  local current=$1 policy sampled now preferred
   [[ ! -e $ST/transaction/pending ]] || return 1
   [[ $(fn mode_get) == auto ]] || return 1
   policy=$(cat "$ST/failback-policy" 2>/dev/null || true)
@@ -31,7 +31,13 @@ failback_permitted() {
       [[ -r $ST/failback-idle ]] && read -r sampled <"$ST/failback-idle" || return 1
       read -r now _ </proc/uptime || return 1
       now=${now%%.*}
-      [[ $sampled =~ ^[0-9]{1,12}$ ]] && ((now >= sampled && now - sampled <= 6)) ;;
+      [[ $sampled =~ ^[0-9]{1,12}$ ]] && ((now >= sampled && now - sampled <= 6)) || return 1
+      # An idle grant cannot spend a retry window while all higher paths are quarantined.
+      for preferred in "${order[@]}"; do
+        [[ $preferred == "$current" ]] && break
+        allowed "$preferred" && return 0
+      done
+      return 1 ;;
     *) return 1 ;;
   esac
 }
@@ -217,7 +223,7 @@ while :; do
     # On fallback: wait for 30 min of uninterrupted operation before failback.
     # Failed failback must not cause immediate repeated attempts or lose the old path.
     if [[ $t != "${order[0]}" ]] &&
-       ((now - last_switch >= 1800 && now - last_failback >= 1800)) && failback_permitted; then
+       ((now - last_switch >= 1800 && now - last_failback >= 1800)) && failback_permitted "$t"; then
       last_failback=$now
       attempted=0; upgraded=""
       # Try ALL higher-priority candidates in rank order, not just position 1.

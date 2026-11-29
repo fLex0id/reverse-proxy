@@ -63,12 +63,18 @@ failback_idle_sample
             (temp / "watch.sh").write_text(watch)
             (temp / "uptime").write_text("1000.50 0.00\n")
             (temp / "failback-policy").write_text("idle\n")
-            for mode, sample, permitted in [("auto", 995, True), ("auto", 993, False),
-                                             ("auto", 1001, False), ("manual:hy2-wg", 999, False)]:
-                with self.subTest(mode=mode, sample=sample):
+            cases = [("auto", 995, False, True), ("auto", 995, True, False),
+                     ("auto", 993, False, False), ("auto", 1001, False, False),
+                     ("manual:hy2-wg", 999, False, False)]
+            for mode, sample, higher_priority_blocked, permitted in cases:
+                with self.subTest(mode=mode, sample=sample, higher_priority_blocked=higher_priority_blocked):
                     (temp / "failback-idle").write_text(f"{sample}\n")
-                    result = invoke('source "$1"; fn() { echo "$TEST_MODE"; }; failback_permitted',
-                                    temp / "watch.sh", TEST_STATE=work, TEST_MODE=mode)
+                    result = invoke('''source "$1"
+fn() { echo "$TEST_MODE"; }
+allowed() { [[ $1 == reality-xhttp2 && $TEST_BLOCKED == 0 ]]; }
+order=(reality-xhttp2 hy2-wg)
+failback_permitted hy2-wg
+''', temp / "watch.sh", TEST_STATE=work, TEST_MODE=mode, TEST_BLOCKED=str(int(higher_priority_blocked)))
                     self.assertEqual(result.returncode == 0, permitted, result.stderr)
 
 

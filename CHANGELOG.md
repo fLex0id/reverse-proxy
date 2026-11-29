@@ -4,7 +4,8 @@
 
 - Add idle-aware priority return using a counter of inner client IP packets and
   the existing management connection. Keep manual selection and existing
-  failback settings.
+  failback settings. An idle retry window starts only when a higher-priority
+  candidate has cleared its existing quarantine.
 - Add Teleport certificate status, expiry checks and tested certificate
   replacement with rollback. Add optional TCP/4443 source restrictions,
   require local MFA and protect agents from accidental package upgrades.
