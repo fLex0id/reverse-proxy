@@ -230,6 +230,16 @@ def domain_ascii(s):
 
 # ── Xray на VPS-1 ───────────────────────────────────────────────────────
 
+def freedom_access(final_rules):
+    """Права freedom-выхода для старых и новых Xray в одном конфиге.
+
+    26.4.x читает ipsBlocked=[] («ничего не блокировать») и не знает finalRules.
+    26.11.x игнорирует ipsBlocked и без finalRules блокирует частные адреса, а
+    для reverse-входа — вообще всё. Первое совпавшее правило окончательно.
+    """
+    return {"ipsBlocked": [], "finalRules": final_rules}
+
+
 def xh_settings(cfg, v, server):
     s = {"path": cfg.get(v["path"]) or "/rp", "mode": "auto" if server else v["mode"],
          "xPaddingBytes": "100-1000"}
@@ -305,10 +315,12 @@ def xray_server(cfg):
         out.append({"tag": "to-exit", "protocol": "freedom",
                     "streamSettings": {"sockopt": {"mark": EXIT_MARK, "domainStrategy": "ForceIPv4"}}})
     if xh:
-        # ipsBlocked=[]: Xray 26.x иначе блокирует 127.0.0.1 («blocked target IP») и проба к эхо не проходит;
+        # Без разрешения Xray 26.x блокирует 127.0.0.1 («blocked target IP») и проба к эхо не проходит;
         # сюда попадает только трафик с reality-входов по правилу «127.0.0.1:ECHO_PORT», остальное — block
-        out.append({"tag": "local-echo", "protocol": "freedom",
-                    "settings": {"redirect": "127.0.0.1:%d" % ECHO_PORT, "ipsBlocked": []}})
+        echo = freedom_access([{"action": "allow", "network": "tcp", "ip": ["127.0.0.1/32"],
+                                "port": str(ECHO_PORT)}, {"action": "block"}])
+        echo["redirect"] = "127.0.0.1:%d" % ECHO_PORT
+        out.append({"tag": "local-echo", "protocol": "freedom", "settings": echo})
     # Xray 26.4.25 does not implement DNS-out action 'return' (startup error).
     # 'drop' is supported. Only A/AAAA are hijacked into split DNS; HTTPS/SVCB
     # and other qtypes cannot fall back to a plaintext/system resolver.
@@ -635,9 +647,15 @@ def xray_client(cfg, t):
         return {"tag": tag, "protocol": "vless", "settings": st, "streamSettings": stream}
 
     rules = [{"type": "field", "inboundTag": ["probe-in"], "outboundTag": "probe"}]
+    allowed = []
     for name, lport, host, tport in doors(cfg):
         rules.append({"type": "field", "inboundTag": ["r-in"], "ip": ["%s/32" % host],
                       "port": str(tport), "network": "tcp", "outboundTag": "direct"})
+        allowed.append({"action": "allow", "network": "tcp",
+                        "ip": ["%s/%d" % (host, ipaddress.ip_address(host).max_prefixlen)],
+                        "port": str(tport)})
+    # Тот же порядок, что и в маршрутах: двери → запрет частных → остальной выход.
+    allowed += [{"action": "block", "ip": ["geoip:private"]}, {"action": "allow"}]
     rules += [{"type": "field", "inboundTag": ["r-in"], "ip": ["geoip:private"], "outboundTag": "block"},
               {"type": "field", "inboundTag": ["r-in"], "outboundTag": "direct"}]
     return json.dumps({
@@ -647,7 +665,7 @@ def xray_client(cfg, t):
         # Xray 26.x: freedom по умолчанию блокирует частные адреса (127.0.0.1…) для трафика reverse-входа —
         # «дверь» к SSH VPS-2 и проба иначе получают «blocked target IP». Защита остаётся в маршрутах r-in:
         # только адреса дверей идут в direct, geoip:private → block (проверено xray run на localhost).
-        "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {"ipsBlocked": []}},
+        "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": freedom_access(allowed)},
                       {"tag": "block", "protocol": "blackhole"},
                       vless("bridge", cfg[v["uuid"]], reverse="r-in"),
                       vless("probe", cfg[v["probe"]])],
