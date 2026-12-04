@@ -15,7 +15,7 @@ TRANSPORTS = {
     'reality-xhttp2': ('tcp', 8443), 'reality-xhttp': ('tcp', 443),
     'hy2-wg': ('udp', 443), 'hy2o-wg': ('udp', 8443),
 }
-PROBE = ('ip netns exec rp-lab-client curl -4 -fsS --connect-timeout 2 '
+PROBE = ('ip netns exec rp-lab-client curl -4 -fsS --noproxy "*" --connect-timeout 2 '
          '--max-time 3 https://1.1.1.1/cdn-cgi/trace -o /dev/null')
 
 
