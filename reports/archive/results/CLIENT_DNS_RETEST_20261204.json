@@ -1,0 +1,34 @@
+{
+  "date": "2026-12-04",
+  "candidate": "f542a3a3789a732aa64bedb60fd4c9c142baabda",
+  "versions": {"xray": "26.4.25", "hysteria2": "2.8.2"},
+  "sha256": {
+    "rp-1.2.9-rc.1.tar.gz": "73f4b5da9ff93837577365c00ac50c73185751d3e3b1cfcf7ed615040afd6834",
+    "rp-legacy-update.sh": "c49ceb14eb92309775e3d2cd570d7b932c60d96c1a47a0a7b133f93594ac3386",
+    "rp-single.sh": "3ffe38cfa9805d2e3375b4bb5c160d056963bd0dc2c313a8d8523114bbf147d9",
+    "rp.sh": "8a36918c8c1cdf8a696bdb3e732f48001d0142caae8a18d2f0a6cce0ac63e8e6"
+  },
+  "matched_installed_package": "PASS",
+  "vps2_push": {
+    "transport_checks": "T1-T3 PASS on all four transports",
+    "first_confirmation": "Refused because the stored lab exit fingerprint was stale",
+    "verification": "The same pinned TLS endpoint returned matching egress. The outbound SYN was captured on VPS-2 only.",
+    "transaction": "FULL_OK, COMMITTED under the normal recheck after verified fingerprint replacement"
+  },
+  "controlled_xray_outage": {
+    "client_negative_probes": "9/9 PASS across WireGuard, Hysteria2 and Hysteria2 with Salamander",
+    "plaintext_udp_queries_for_any_of_the_three_distinct_control_names": 0,
+    "direct_ipv4_packets_to_control_destination": 0,
+    "direct_ipv6_packets_to_control_destination": 0,
+    "actual_private_listener_probes": "Both Hysteria2 entrances denied access to live loopback HTTP listeners on both VPS",
+    "recovery": "All three clients resumed HTTPS. Temporary credentials removed. Original transport policy restored."
+  },
+  "matrix": {
+    "reality-xhttp2": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "reality-xhttp": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "hy2-wg": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "hy2o-wg": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"}
+  },
+  "revocation": "Revoked Hysteria2 re-enrollment denied. Other client stayed connected.",
+  "scope": "Existing-install lab regression and controlled VPS-1 Xray outage. This is not a full clean acceptance or a long stability trial."
+}
