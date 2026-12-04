@@ -65,6 +65,9 @@ firewall-cmd() { echo "firewall-cmd $*" >>"$CALLS"; [[ $CLOSE_FAILURE != 1 ]]; }
             if role == 1:
                 script += 'link_close() {' + source.split('link_close() {', 1)[1].split('\n}\n', 1)[0] + '\n}\n'
                 script += 'fw_remove_owned_trust() {' + source.split('fw_remove_owned_trust() {', 1)[1].split('\n}\n', 1)[0] + '\n}\n'
+                client_cleanup = source.split('client_hy2_uninstall() (', 1)[1].split('\n)\n', 1)[0]
+                client_cleanup = re.sub(r'/(etc|usr|var|root)/', str(root) + r'/\1/', client_cleanup)
+                script += 'client_hy2_uninstall() (' + client_cleanup + '\n)\n'
             script += name + '() {\n' + body + '\n}\n' + name + '\n'
             result = subprocess.run(['bash', '-c', script], input='y\n', text=True,
                                     capture_output=True, env=dict(os.environ,

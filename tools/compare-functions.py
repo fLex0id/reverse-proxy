@@ -19,13 +19,16 @@ STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
-FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs',
+FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs', 'py_install',
                           'cmd_upgrade', 'upg_list'} | PYTHON_FUNCTIONS
 POLISH_FILES = {Path('usr/local/lib/rp/teleport-status.sh'),
                 Path('etc/systemd/journald@rp.conf.d/90-rp-retention.conf')}
 POLISH_UNITS = {Path('etc/systemd/system/' + name + '.service')
                 for name in ('rp-hy2', 'rp-hy2o', 'rp-watch', 'rp-xray@')}
 QUIET_SYNC_FUNCTIONS = {'cmd_tunnel'}
+CLIENT_INGRESS_FUNCTIONS = {'cl_add', 'cl_del', 'cl_list', 'cl_show', 'menu_clients', 'menu_main',
+                            'main', 'usage', 'py_install', 'vps1_actions', 'vps1_apply', 'vps1_check',
+                            'vps1_install'}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'
 OLD_SSH22_NOTICE = ('  rp_msg "SSH снаружи можно закрыть: доступ с VPS-1 по туннелю '
                     'сохранится (правило для 10.77.0.1)."\n').encode()
@@ -129,6 +132,8 @@ def main():
                         help='Expect owner-approved failback, logging and uninstall changes')
     parser.add_argument('--allow-quiet-sync', action='store_true',
                         help='Expect the opt-in quiet route synchronisation command')
+    parser.add_argument('--allow-client-ingress', action='store_true',
+                        help='Expect the WireGuard and Hysteria2 client ingress integration')
     args = parser.parse_args()
     baseline = subprocess.check_output(['git', 'show', args.baseline + ':rp.sh'],
                                        cwd=ROOT, text=True)
@@ -163,6 +168,8 @@ def main():
             differences |= FINAL_POLISH_FUNCTIONS
         if args.allow_quiet_sync:
             differences |= QUIET_SYNC_FUNCTIONS
+        if args.allow_client_ingress:
+            differences |= CLIENT_INGRESS_FUNCTIONS
         python_differences = PYTHON_FUNCTIONS if args.allow_final_polish else set()
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),

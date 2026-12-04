@@ -2,6 +2,9 @@
 
 ## 1.2.9-rc.1 (candidate, NOT_READY)
 
+- Add optional Hysteria2 client ingress on VPS-1, with separate listeners,
+  certificate-pinned profiles, QR export, per-client revocation, the existing
+  split routes and DNS policy, and private-address filtering at both ends.
 - Keep Xray's reverse SSH and health checks compatible with both freedom rule
   formats. Keep the existing core pins and block newer versions from the
   operator upgrade path until their two-server acceptance is complete.

@@ -27,12 +27,14 @@ TIMER = 'rp-migration-recover.timer'
 SERVICE = 'rp-migration-recover.service'
 CORE = ['rp-net.service', 'wg-quick@wg-exit.service', 'wg-quick@wg0.service',
         'rp-xray.service', 'rp-hy2.service', 'rp-hy2o.service', 'rp-echo.service']
+HY2_CLIENT_CORE = ['rp-hy2-client-auth.service', 'rp-hy2-client.service', 'rp-hy2o-client.service']
+HY2_CLIENT_DIR = 'etc/rp-hy2-client'
 TIMERS = ['rp-route-sync.timer', 'rp-ru.timer']
-UNITS = CORE + TIMERS
+UNITS = CORE + HY2_CLIENT_CORE + TIMERS
 UNIT_FILES = ['rp-net.service', 'rp-xray.service', 'rp-hy2.service', 'rp-hy2o.service',
               'rp-echo.service', 'rp-ru.service', 'rp-ru.timer',
-              'rp-route-sync.service', 'rp-route-sync.timer', 'wg-quick@wg0.service.d/rp.conf']
-PATHS = ['etc/rp', 'usr/local/lib/rp', 'usr/local/bin/rp', 'usr/local/bin/xray',
+              'rp-route-sync.service', 'rp-route-sync.timer', 'wg-quick@wg0.service.d/rp.conf'] + HY2_CLIENT_CORE
+PATHS = ['etc/rp', HY2_CLIENT_DIR, 'usr/local/lib/rp', 'usr/local/bin/rp', 'usr/local/bin/xray',
          'usr/local/bin/hysteria', 'usr/local/bin/xray.new', 'usr/local/bin/hysteria.new',
          'etc/wireguard/wg0.conf', 'etc/wireguard/wg-exit.conf',
          'etc/wireguard/wg0.conf.rp-new', 'etc/wireguard/wg-exit.conf.rp-new',
@@ -43,6 +45,17 @@ PATHS = ['etc/rp', 'usr/local/lib/rp', 'usr/local/bin/rp', 'usr/local/bin/xray',
              ['route-target', 'route-policy', 'route-transition', 'vps2-active-cache', 'linked']]
 TABLES = [('inet', 'rp_guard'), ('ip', 'rp_tp'), ('ip6', 'rp_block6')]
 TERMINAL = {'COMMITTED', 'ROLLED_BACK'}
+
+
+def managed_paths():
+    client_dir = ROOT / HY2_CLIENT_DIR
+    has_clients = not client_dir.is_symlink() and (client_dir / '.rp-owned').is_file()
+    optional = {HY2_CLIENT_DIR, *('etc/systemd/system/' + name for name in HY2_CLIENT_CORE)}
+    return [path for path in PATHS if has_clients or path not in optional]
+
+
+def migration_units():
+    return UNITS if HY2_CLIENT_DIR in managed_paths() else CORE + TIMERS
 
 
 def command(*args, check=True, timeout=90, input_text=None):
@@ -172,6 +185,7 @@ def capture_runtime():
         # are included before any new settings are written.
         ports = {'8443/tcp', '8443/udp'}
         for key, proto in [('WG_PORT', 'udp'), ('HY2_PORT', 'udp'), ('HY2O_PORT', 'udp'),
+                           ('HY2C_PORT', 'udp'), ('HY2CO_PORT', 'udp'),
                            ('RXH_PORT', 'tcp'), ('RXH2_PORT', 'tcp'), ('RTCP_PORT', 'tcp')]:
             if cfg.get(key, '').isdigit():
                 ports.add(cfg[key] + '/' + proto)
@@ -251,7 +265,7 @@ def archive():
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     os.close(fd)
     with tarfile.open(path, 'w:gz', dereference=False) as tf:
-        for rel in PATHS:
+        for rel in managed_paths():
             target = ROOT / rel
             if target.exists() or target.is_symlink():
                 tf.add(target, arcname=rel)
@@ -275,7 +289,7 @@ def verify_archive(meta):
 
 def restore_files(meta):
     verify_archive(meta)
-    for rel in PATHS:
+    for rel in managed_paths():
         target = ROOT / rel
         if target.is_dir() and not target.is_symlink():
             shutil.rmtree(target)
@@ -284,7 +298,7 @@ def restore_files(meta):
     with tarfile.open(TX / 'backup.tgz', 'r:gz') as tf:
         options = {'filter': 'fully_trusted'} if hasattr(tarfile, 'fully_trusted_filter') else {}
         tf.extractall(ROOT, **options)
-    command('restorecon', '-R', '/etc/rp', '/usr/local/lib/rp', '/etc/wireguard',
+    command('restorecon', '-R', '/etc/rp', '/etc/rp-hy2-client', '/usr/local/lib/rp', '/etc/wireguard',
             '/var/lib/rp/assets', '/usr/local/bin/rp', '/usr/local/bin/xray',
             '/usr/local/bin/hysteria', check=False)
 
@@ -328,7 +342,7 @@ def sync_owned():
     # A durable terminal marker must not get ahead of restored/published files.
     # Flush only managed regular files plus their directory entries.
     directories = set()
-    for rel in PATHS:
+    for rel in managed_paths():
         path = ROOT / rel
         entries = [path] + (list(path.rglob('*')) if path.is_dir() else [])
         for entry in entries:
@@ -368,7 +382,8 @@ def rollback(meta):
     verify_archive(meta)  # verify before stopping even a single service
     meta['phase'] = 'ROLLING_BACK'
     save(meta)
-    for unit in TIMERS + list(reversed(CORE)):
+    core = [unit for unit in CORE + HY2_CLIENT_CORE if unit in meta['units']]
+    for unit in TIMERS + list(reversed(core)):
         command('systemctl', 'stop', unit, check=False)
         if command('systemctl', 'is-active', '--quiet', unit, check=False).returncode == 0:
             raise RuntimeError('cannot stop unit for rollback: ' + unit)
@@ -385,11 +400,11 @@ def rollback(meta):
             command('systemctl', 'enable' if mode == 'enabled' else 'disable', unit)
         elif mode == 'enabled-runtime':
             command('systemctl', '--runtime', 'enable', unit)
-    for unit in CORE:
+    for unit in core:
         if meta['units'][unit]['ActiveState'] == 'active':
             command('systemctl', 'start', unit)
     restore_runtime(meta['runtime'])
-    for unit in CORE:
+    for unit in core:
         if meta['units'][unit]['ActiveState'] == 'active':
             command('systemctl', 'is-active', '--quiet', unit)
     # Verify restored service readiness using the OLD implementation without
@@ -429,7 +444,7 @@ def run(candidate):
     atomic(TX / 'candidate.sh', text, 0o700)
     meta = dict(phase='PREPARING', boot_id=boot_id(), owner=os.getpid(),
                 owner_start=pid_start(os.getpid()), deadline=time.time() + 1800,
-                token=secrets.token_hex(32), units={u: unit_state(u) for u in UNITS})
+                token=secrets.token_hex(32), units={u: unit_state(u) for u in migration_units()})
     save(meta)
     child = None
     gate = None

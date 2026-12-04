@@ -45,7 +45,16 @@ main() {
     migrate-recover) need_root; python3 "$STATE/migration/runner.py" recover ;;
     version|-v|--version) echo "rp $SELF_VERSION" ;;
     help|-h|--help) usage ;;
-    client) need_root; need_vps1; case ${1:-list} in add) lock; cl_add "${2:-}" ;; del) lock; cl_del "${2:-}" ;; list) cl_list ;; show) cl_show "${2:-}" ;; *) die "rp client add|del|list|show [имя]" ;; esac ;;
+    client)
+      need_root; need_vps1
+      case ${1:-list} in
+        add) lock; cl_add "${2:-}" "${3:-}" ;;
+        del) lock; cl_del "${2:-}" ;;
+        list) cl_list ;;
+        show) lock; cl_show "${2:-}" ;;
+        protocols) shift; if [[ ${1:-show} == set ]]; then lock; fi; client_hy2_protocols "$@" ;;
+        *) die "rp client add|del|list|show|protocols" ;;
+      esac ;;
     block) need_root; lock; cmd_block "$@" ;;
     link) need_root; lock; cmd_link "$@" ;;
     _link_close) link_close "$@" ;;     # служебная: вызывает systemd после остановки rp-serve (без lock)

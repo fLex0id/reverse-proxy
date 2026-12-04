@@ -348,7 +348,16 @@ vps1_actions() {
   if [[ -n ${ACT[wgexit]:-} ]]; then
     if ip link show wg-exit >/dev/null 2>&1; then wg_sync_live wg-exit /etc/wireguard/wg-exit.conf || return 1; else systemctl restart wg-quick@wg-exit || return 1; fi
   fi
-  for a in "${!ACT[@]}"; do [[ $a == restart:* ]] && { systemctl restart "${a#restart:}" || return 1; }; done
+  for a in "${!ACT[@]}"; do
+    [[ $a == restart:* ]] || continue
+    case $a in restart:rp-hy2-client|restart:rp-hy2o-client)
+      if [[ -f /etc/rp-hy2-client/${a#restart:}.json ]]; then
+        systemctl try-restart "${a#restart:}" || return 1
+      fi
+      continue ;;
+    esac
+    systemctl restart "${a#restart:}" || return 1
+  done
   return 0
 }
 # Ждём работоспособный выход (если туннель уже подключался раньше), до 90 с
@@ -373,6 +382,7 @@ vps1_check() {
     done
     ((api_ok)) || { err "Нет локального RoutingService Xray на 127.0.0.1:10085: проверьте версию Xray и rp-xray.service"; return 1; }
   fi
+  client_hy2_check || { err "Не готовы клиентские службы Hysteria2"; return 1; }
   # Применение локальных конфигов (включая нового клиента WG) не должно
   # откатываться лишь потому, что VPS-2 сейчас недоступен. End-to-end
   # доступность проверяется отдельно в rp test / rp diag.
@@ -401,6 +411,7 @@ vps1_apply() {
   if [[ $scope == all ]]; then
     if tr_has reality-xhttp; then teleport_rp_port_free "$(cf RXH_PORT)" || return 1; fi
     if tr_has reality-xhttp2; then teleport_rp_port_free "$(cf RXH2_PORT)" || return 1; fi
+    client_hy2_prepare || return 1
   fi
   local stage bk f path mode own act n=0 rc=0 restore_rc=0
   stage=$(mktemp -d "$STATE/stage.XXXXXX") || return 1
@@ -431,12 +442,14 @@ vps1_apply() {
   if ((rc == 0)) && [[ $scope == all ]]; then
     vps1_units_sync || rc=1
   fi
-  if ((rc == 0 && n > 0)); then
-    if [[ $scope == clients-only ]]; then
-      vps1_actions && wg show wg0 peers >/dev/null 2>&1 || rc=1
+  if ((rc == 0)) && [[ $scope == all ]]; then
+    if ((n > 0)); then
+      vps1_actions && client_hy2_sync && vps1_check || rc=1
     else
-      vps1_actions && vps1_check || rc=1
+      client_hy2_sync && client_hy2_check || rc=1
     fi
+  elif ((rc == 0 && n > 0)); then
+    vps1_actions && wg show wg0 peers >/dev/null 2>&1 || rc=1
   fi
   if ((rc != 0)); then
     err "Применение не удалось — возвращаю прежние файлы"
@@ -493,6 +506,15 @@ vps1_install() {
   local -a transport_options=()
   ip=$(cf PUBLIC_IP "${PUBLIC_IP:-}"); [[ -n $ip ]] || ip=$(public_ip)
   PUBLIC_IP=${PUBLIC_IP:-$ip}; ask PUBLIC_IP "Публичный IPv4 этого сервера" "$ip" '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' "Нужен IPv4-адрес"
+  ask CLIENT_PROTOCOLS "Клиентские протоколы через пробел (wg hy2 hy2o)" "$(cf CLIENT_PROTOCOLS wg)" '' \
+    "Укажите хотя бы один протокол. WireGuard нужен, пока есть клиенты WG." client_protocols_valid
+  client_protocols_valid "$CLIENT_PROTOCOLS" || return 1
+  if [[ " $CLIENT_PROTOCOLS " == *' hy2 '* ]]; then
+    ask HY2C_PORT "Клиентский UDP-порт Hysteria2" "$(cf HY2C_PORT 4443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+  fi
+  if [[ " $CLIENT_PROTOCOLS " == *' hy2o '* ]]; then
+    ask HY2CO_PORT "Клиентский UDP-порт Hysteria2 с Salamander" "$(cf HY2CO_PORT 5443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+  fi
   WG_PORT=${WG_PORT:-$(cf WG_PORT $((20000 + RANDOM % 30000)))}
   ask WG_PORT "UDP-порт WireGuard для клиентов" "$WG_PORT" '^[0-9]+$' "Нужен номер порта" valid_port
   if [[ -n $(cf TRANSPORT_ORDER) ]]; then
@@ -526,6 +548,7 @@ vps1_install() {
   local ru=y; yesno "Российские сайты напрямую с VPS-1 (списки .dat)?" "$ru_default" || ru=n
   printf '\n'; card "Проверьте настройки"
   kv "Публичный IP" "$PUBLIC_IP"; kv "WG клиентов" "UDP/$WG_PORT"; kv "Транспорты" "$order"
+  kv "Входы клиентов" "$CLIENT_PROTOCOLS"
   ord_has "$order" hy2-wg && kv "Hysteria2" "UDP/$HY2_PORT · ${HY2_MASQ_HOST:-}"
   ord_has "$order" hy2o-wg && kv "Hysteria2 + obfs" "UDP/$HY2O_PORT · Salamander"
   ord_has "$order" reality-xhttp && kv "XHTTP (stream-up)" "TCP/$RXH_PORT · ${RXH_SNI:-—}"
@@ -541,6 +564,7 @@ vps1_install() {
   systemctl enable --now chronyd >/dev/null 2>&1 || true
   mkdir -p "$ETC" "$LIB" "$STATE" "$ASSETS" "$BK_DIR"; chown root:rp "$ETC"; chmod 750 "$ETC"; chmod 755 "$STATE" "$ASSETS"
   conf_set ROLE vps1 PUBLIC_IP "$PUBLIC_IP" WG_PORT "$WG_PORT" WG_NET "$(cf WG_NET '10.66.0.0/24')" WG_NET_GW "$(cf WG_NET_GW '10.66.0.1')" WG_MTU "$(cf WG_MTU 1380)" \
+    CLIENT_PROTOCOLS "$CLIENT_PROTOCOLS" HY2C_PORT "${HY2C_PORT:-$(cf HY2C_PORT 4443)}" HY2CO_PORT "${HY2CO_PORT:-$(cf HY2CO_PORT 5443)}" \
     TRANSPORT_ORDER "$order" TRANSPORT_FORCE "$(cf TRANSPORT_FORCE)" HY2_PORT "$HY2_PORT" HY2O_PORT "$HY2O_PORT" RXH_PORT "$RXH_PORT" RXH2_PORT "$RXH2_PORT" \
     RXH_SNI "${RXH_SNI:-${SNI_STREAM_PREFERRED[0]}}" RXH2_SNI "${RXH2_SNI:-www.asus.com}" XHTTP_PATH "$(cf XHTTP_PATH "/$(rand_hex 4)")" XHTTP2_PATH "$(cf XHTTP2_PATH "/$(rand_hex 4)")" \
     HY2_MASQ "$(cf HY2_MASQ "https://${HY2_MASQ_HOST:-www.microsoft.com}")" EXIT_MTU "$(cf EXIT_MTU 1280)" DOORS "$(cf DOORS 'ssh=2222=127.0.0.1:22')" \
@@ -587,7 +611,7 @@ vps1_install() {
   card "Дальше"
   card_line "1. rp link        — короткая строка для VPS-2: он сам скачает блок с VPS-1"
   card_line "   rp block       — запасной путь: блок для вставки в веб-консоль VPS-2"
-  card_line "2. rp client add  — добавить клиента WG (OpenWrt и др.)"
+  card_line "2. rp client add  — добавить клиента (после подключения VPS-2 для Hysteria2)"
   card_line "3. rp test        — проверки T1–T8 после подключения VPS-2"
   card_line "   rp diag --fix  — если выход в интернет не работает: поиск и исправление по участкам"
   card_end

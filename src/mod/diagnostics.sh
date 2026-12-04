@@ -377,6 +377,7 @@ cmd_uninstall() {
   elif [[ -d $STATE/serve ]]; then
     link_close '' || return 1
   fi
+  client_hy2_uninstall || { err "Не удалось удалить клиентские службы Hysteria2. Повторите rp uninstall."; return 1; }
   local u; for u in rp-migration-recover.timer rp-migration-recover.service rp-ru.timer rp-route-sync.timer rp-serve rp-xray rp-hy2 rp-hy2o rp-echo rp-ru.service rp-route-sync.service rp-net wg-quick@wg0 wg-quick@wg-exit; do
     systemctl disable --now "$u" >/dev/null 2>&1 || true
   done
@@ -403,7 +404,10 @@ cmd_uninstall() {
   rmdir /etc/systemd/system/wg-quick@wg0.service.d 2>/dev/null || true
   if [[ -n ${RP_ENTRY_SOURCE:-} ]]; then rp_restore_single || return 1; fi
   rm -rf "$LIB" "$STATE"
-  if yesno "Удалить и настройки с секретами ($ETC)?" n; then rm -rf "$ETC" /root/rp-clients /root/rp-block; fi
+  if yesno "Удалить и настройки с секретами ($ETC)?" n; then
+    rm -rf "$ETC" /root/rp-clients /root/rp-block
+    if [[ ! -L /etc/rp-hy2-client && -f /etc/rp-hy2-client/.rp-owned ]]; then rm -rf -- /etc/rp-hy2-client; fi
+  fi
   systemctl daemon-reload
   ok "Удалено. Сохранены /usr/local/bin/{rp,xray,hysteria}, /var/log/rp.log и журнал rp."
   note 'Для удаления файлов выполните от root:'

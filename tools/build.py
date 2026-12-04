@@ -15,6 +15,7 @@ PYTHON = {
     'transaction_source': ('transaction', 'RP_TRANSACTION_PY'),
     'migration_source': ('migration', 'RP_MIGRATION_PY'),
     'py_source': ('rp', 'RP_PY_EOF'),
+    'client_hy2_source': ('client_hy2', 'RP_CLIENT_HY2_PY'),
 }
 
 

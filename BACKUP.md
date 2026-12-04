@@ -19,6 +19,9 @@ for path in etc/rp var/lib/rp root/rp-clients etc/wireguard/wg0.conf \
             etc/wireguard/wg-exit.conf etc/wireguard/rp-wg.conf; do
   [[ ! -e /$path ]] || paths+=("$path")
 done
+if [[ ! -L /etc/rp-hy2-client && -f /etc/rp-hy2-client/.rp-owned ]]; then
+  paths+=(etc/rp-hy2-client)
+fi
 tar -C / -czf "$folder/rp.tgz" "${paths[@]}"
 rp version >"$folder/rp-version.txt"
 (cd "$folder" && sha256sum rp.tgz rp-version.txt >SHA256SUMS)
@@ -28,6 +31,23 @@ printf '%s\n' "$folder"
 Копируйте при отсутствии незавершённых `rp push` и `rp update`. На VPS-1
 `/etc/rp` содержит `rp.conf`, `clients.tsv`, ключи WireGuard, Reality,
 Hysteria2 и служебного SSH. `/root/rp-clients` содержит готовые профили.
+Если включались клиентские входы Hysteria2, `/etc/rp-hy2-client` содержит
+реестр клиентов, сертификат и ключ. Верните каталог вместе с `/etc/rp`.
+Установите ту же поддерживаемую версию rp с теми же входами перед
+восстановлением. После извлечения восстановите права на файлы, доступные
+службе по группе `rp-hy2-client` (в новой системе её номер может отличаться).
+
+```bash
+chgrp rp-hy2-client /etc/rp-hy2-client \
+  /etc/rp-hy2-client/clients.json /etc/rp-hy2-client/client.{crt,key}
+restorecon -RF /etc/rp-hy2-client
+rp apply
+```
+
+Служебные файлы учёта firewalld внутри этой копии относятся к старому
+серверу. При переносе на другую VPS исключите файлы `*.firewall` из
+восстановления. Новые записи создаст `rp apply`.
+
 На VPS-2 сохраняются `rp2.conf`, конфигурация `rp-wg` и состояние режима.
 Для восстановления установите исходную версию rp. Проверьте хэш, распакуйте
 архив роли в закрытый временный каталог и верните конфигурацию и ключи на

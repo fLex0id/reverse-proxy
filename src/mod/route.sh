@@ -177,6 +177,8 @@ route_reconcile_snapshot() { # snapshot returned by VPS-2; can be called with rp
 failback_idle_sample() {
   local path=$STATE/failback-traffic now total prior=0 bytes=0 quiet=0 config=
   local rate duration window elapsed tmp sig start end hour minute utc
+  local protocol traffic active_protocols
+  local -a hy2_clients=()
   rate=$(cf FAILBACK_IDLE_BPS 0)
   duration=$(cf FAILBACK_IDLE_SECONDS 120)
   window=$(cf FAILBACK_WINDOW_UTC)
@@ -202,7 +204,20 @@ failback_idle_sample() {
   total=$(LC_ALL=C nft -n list counter inet rp_guard client_traffic |
     awk '$1=="packets" && $3=="bytes" {print $4}') || return 1
   [[ $now =~ ^[0-9]{1,12}$ && $total =~ ^[0-9]{1,18}$ ]] || return 1
+  active_protocols=$(cf CLIENT_PROTOCOLS wg)
+  for protocol in hy2 hy2o; do
+    if [[ " $active_protocols " == *" $protocol "* ]]; then hy2_clients+=("$protocol"); fi
+  done
   sig=nft:$rate:$duration
+  if ((${#hy2_clients[@]})); then
+    if ! traffic=$(client_hy2_python traffic "${hy2_clients[@]}") || [[ ! $traffic =~ ^[0-9]{1,18}$ ]]; then
+      rm -f -- "$path"
+      return 1
+    fi
+    total=$((total + traffic))
+    sig+=:${hy2_clients[*]}
+    sig=${sig// /,}
+  fi
   if [[ -r $path ]]; then read -r prior bytes quiet config <"$path" || true; fi
   if [[ $prior =~ ^[0-9]{1,12}$ && $bytes =~ ^[0-9]{1,19}$ && $quiet =~ ^[0-9]{1,12}$ && $config == "$sig" ]] &&
      ((prior <= now && quiet <= prior && total >= bytes)); then

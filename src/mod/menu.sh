@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 # ── Меню ─────────────────────────────────────────────────────────────────
 menu_clients() {
-  local c
-  while :; do cls; banner "Клиенты WG" "OpenWrt и другие"; cl_list
-    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 0 "Назад"; mpick c
-    case $c in 1) (lock; cl_add); pause ;; 2) (cl_show); pause ;; 3) (lock; cl_del); pause ;; 0) return ;; *) warn "Введите число от 0 до 3"; sleep 1 ;; esac
+  local c protocols
+  local -a selected
+  while :; do cls; banner "Клиенты" "$(cf CLIENT_PROTOCOLS wg)"; cl_list
+    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 4 "Выбрать протоколы"; mi 0 "Назад"; mpick c
+    case $c in
+      1) (lock; cl_add); pause ;;
+      2) (lock; cl_show); pause ;;
+      3) (lock; cl_del); pause ;;
+      4) protocols=""; ask protocols "Протоколы через пробел (wg hy2 hy2o)" "$(cf CLIENT_PROTOCOLS wg)" '' \
+           "Проверьте список. WireGuard нужен, пока есть клиенты WG." client_protocols_valid
+         read -r -a selected <<<"$protocols"
+         (lock; client_hy2_protocols set "${selected[@]}"); conf_load; pause ;;
+      0) return ;;
+      *) warn "Введите число от 0 до 4"; sleep 1 ;;
+    esac
   done
 }
 menu_ru() {
@@ -85,7 +96,7 @@ menu_main() {
     conf_load; cls; banner "rp" "VPS-1 · $(cf PUBLIC_IP) · v$SELF_VERSION"
     printf '  Xray %s   WG %s\n' "$(dot_state rp-xray)" "$(dot_state wg-quick@wg0)"
     mhead "Клиенты и туннель"
-    mi 1 "Клиенты WG ›" "$(client_names | wc -l) шт."
+    mi 1 "Клиенты ›" "$(all_client_names | wc -l) шт."
     mi 2 "Туннель к VPS-2 ›" "$(cf TRANSPORT_ORDER)"
     mi 3 "Российские сайты напрямую ›" "$([[ $(cf RU_DIRECT) == 1 ]] && echo вкл || echo выкл)"
     mi 4 "DNS ›" "DoH: $(cf DNS_REMOTE)"
@@ -127,7 +138,9 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp save                  сохранить запущенную сборку как /usr/local/bin/rp
   rp update                скачать rp.sh из GitHub, установить и выполнить migrate
   VPS-1:
-  rp client add|del|list|show [имя]   клиенты WG (конфиг и QR; QR строит сам скрипт)
+  rp client add [имя] [wg|hy2|hy2o]  добавить клиента, получить профиль и QR
+  rp client del|list|show [имя]       удалить, показать список или профиль
+  rp client protocols [show|set ...]  показать или изменить набор клиентских входов
   rp link [порт]           короткая строка для VPS-2: он сам скачает блок с VPS-1 (одноразовый HTTPS, TTL 30 мин)
   rp block [каталог]       блок для VPS-2 вручную (при большом размере — части с SHA256)
   rp push                  передать блок на VPS-2 по SSH, проверить все T1–T3 (откат через 30 мин)
