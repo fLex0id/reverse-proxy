@@ -9,10 +9,23 @@ client_hy2_port() {
 }
 client_hy2_service() { if [[ $1 == hy2 ]]; then echo rp-hy2-client; else echo rp-hy2o-client; fi; }
 
+client_hy2_secrets() {
+  client_hy2_present || return 0
+  local key value
+  local -a missing=()
+  for key in HY2C_SOCKS_PASS HY2C_STATS_SECRET HY2CO_OBFS; do
+    if [[ -z $(cf "$key") ]]; then
+      value=$(openssl rand -hex 18) || return 1
+      missing+=("$key" "$value")
+    fi
+  done
+  if [[ $(cf HY2_CUSTOMER_GUARD) != 1 ]]; then missing+=(HY2_CUSTOMER_GUARD 1); fi
+  if ((${#missing[@]})); then conf_set "${missing[@]}"; fi
+}
+
 client_hy2_prepare() {
   client_hy2_present || return 0
-  local dir=/etc/rp-hy2-client proto unit port old pid sockets key
-  local -a missing=()
+  local dir=/etc/rp-hy2-client proto unit port old pid sockets
   [[ ! -L $dir && ( ! -e $dir || -f $dir/.rp-owned ) ]] || {
     err "Каталог клиентских служб не принадлежит rp."
     return 1
@@ -47,14 +60,7 @@ client_hy2_prepare() {
     install -m 640 -g rp-hy2-client /dev/null "$dir/clients.json" || return 1
     printf '{}\n' >"$dir/clients.json" || return 1
   fi
-  for key in HY2C_SOCKS_PASS HY2C_STATS_SECRET HY2CO_OBFS; do
-    if [[ -z $(cf "$key") ]]; then
-      old=$(openssl rand -hex 18) || return 1
-      missing+=("$key" "$old")
-    fi
-  done
-  if [[ $(cf HY2_CUSTOMER_GUARD) != 1 ]]; then missing+=(HY2_CUSTOMER_GUARD 1); fi
-  if ((${#missing[@]})); then conf_set "${missing[@]}"; fi
+  client_hy2_secrets || return 1
   (umask 077
     printf '%s\n' "$(cf HY2C_STATS_SECRET)" >"$dir/stats-secret.new" &&
       mv -T -- "$dir/stats-secret.new" "$dir/stats-secret" &&

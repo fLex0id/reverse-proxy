@@ -9,6 +9,35 @@ from rp_fixture import SINGLE
 ROOT=Path(__file__).resolve().parents[1]
 
 class Reinstall(unittest.TestCase):
+    def test_fresh_hysteria_clients_have_secrets_before_ru_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = SINGLE.read_text().rsplit('main "$@"', 1)[0]
+            Path(directory, 'functions.sh').write_text(source)
+            script = r'''
+source "$TEST_DIR/functions.sh"
+ETC=$TEST_DIR; CONF=$ETC/rp.conf; CLIENTS=$ETC/clients.tsv
+STATE=$TEST_DIR/state; LIB=$TEST_DIR/lib; ASSETS=$STATE/assets; BK_DIR=$STATE/backup
+PUBLIC_IP=192.0.2.1; CLIENT_PROTOCOLS='wg hy2 hy2o'; WG_PORT=24566
+HY2_MASQ_HOST=example.com; RXH_SNI=example.com; RXH2_SNI=example.net
+os_check() { :; }; arch_map() { :; }; fw_kind() { echo none; }
+systemctl() { :; }; chown() { :; }; teleport_rp_port_free() { :; }
+yesno() { [[ $1 == 'Российские сайты'* || $1 == 'Начать установку?' ]]; }
+sni_choose() { :; }; py_install() { :; }; ssh_key() { :; }; hy2_cert() { :; }
+secrets_wg() { :; }; secrets_reality() { :; }
+run() { if [[ $2 == ru_update ]]; then ru_update; fi; }
+ru_update() {
+  for key in HY2C_SOCKS_PASS HY2C_STATS_SECRET HY2CO_OBFS; do
+    [[ $(cf "$key") =~ ^[0-9a-f]{36}$ ]] || return 1
+  done
+  exit 77
+}
+vps1_install
+'''
+            result = subprocess.run(['bash', '-c', script],
+                                    env=dict(os.environ, TEST_DIR=directory, RP_ASCII='1'),
+                                    capture_output=True, text=True, timeout=10)
+            self.assertEqual(result.returncode, 77, result.stdout + result.stderr)
+
     def test_existing_client_and_server_keys_preserved(self):
         with tempfile.TemporaryDirectory() as d:
             source=SINGLE.read_text().rsplit('main "$@"',1)[0]
