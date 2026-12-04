@@ -7,6 +7,8 @@
   split routes and DNS policy, and private-address filtering at both ends.
 - Confirm foreign egress against one TLS endpoint when DNS selects different
   backends for the two checks, preserving the saved egress fingerprint.
+- Keep diagnostic SOCKS requests on the tunnel even when the administrator's
+  shell has proxy overrides or a personal curl configuration.
 - Keep Xray's reverse SSH and health checks compatible with both freedom rule
   formats. Keep the existing core pins and block newer versions from the
   operator upgrade path until their two-server acceptance is complete.
