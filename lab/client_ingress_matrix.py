@@ -109,8 +109,16 @@ def main():
             revoked.add('hy2')
             denied = probe(args.client, 'hy2', HTTPS)
             other = probe(args.client, 'hy2o', HTTPS)
+            reconnect = remote(args.client,
+                               ['env', 'HYSTERIA_LOG_LEVEL=error', 'HYSTERIA_DISABLE_UPDATE_CHECK=1',
+                                'timeout', '15', args.hysteria, 'client', '-c', f'{folder}/hy2.json'],
+                               timeout=25, check=False)
+            (out / 'revoke-session.log').write_bytes(denied.stderr + other.stderr)
+            (out / 'revoke-reconnect.log').write_bytes(reconnect.stdout + reconnect.stderr)
+            blocked = (denied.returncode != 0 and reconnect.returncode not in (0, 124, 255) and
+                       b'authentication error' in (reconnect.stdout + reconnect.stderr).lower())
             record(None, 'hy2', 'revoke current session, Salamander stays connected',
-                   'PASS' if denied.returncode in (7, 28, 52, 56, 97) and other.returncode == 0 else 'FAIL',
+                   'PASS' if blocked and other.returncode == 0 else 'FAIL',
                    denied.returncode)
         else:
             record(None, 'hy2', 'revoke current session, Salamander stays connected', 'NOT_TESTED')
