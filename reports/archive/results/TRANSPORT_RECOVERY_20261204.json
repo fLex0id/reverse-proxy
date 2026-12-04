@@ -1,0 +1,166 @@
+{
+  "candidate": "f542a3a",
+  "scenario": "Three independently verified temporary blocks per transport in auto with passive failback; real WireGuard HTTPS through the recovered path; elapsed from scheduling a fault with a three-second delay",
+  "previous_policy_restored": "idle",
+  "measurements": {
+    "hy2-wg": {
+      "seconds": [
+        29.004,
+        50.123,
+        51.963
+      ],
+      "median_s": 50.123,
+      "worst_s": 51.963
+    },
+    "hy2o-wg": {
+      "seconds": [
+        38.555,
+        42.394,
+        44.899
+      ],
+      "median_s": 42.394,
+      "worst_s": 44.899
+    },
+    "reality-xhttp2": {
+      "seconds": [
+        39.428,
+        43.899,
+        59.325
+      ],
+      "median_s": 43.899,
+      "worst_s": 59.325
+    },
+    "reality-xhttp": {
+      "seconds": [
+        30.897,
+        37.208,
+        46.158
+      ],
+      "median_s": 37.208,
+      "worst_s": 46.158
+    }
+  },
+  "guide_s": 120,
+  "trials": [
+    {
+      "transport": "reality-xhttp2",
+      "trial": 1,
+      "result": "PASS",
+      "from": "reality-xhttp2",
+      "to": "reality-xhttp",
+      "seconds": 59.325,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "reality-xhttp2",
+      "trial": 2,
+      "result": "PASS",
+      "from": "reality-xhttp2",
+      "to": "reality-xhttp",
+      "seconds": 39.428,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "reality-xhttp2",
+      "trial": 3,
+      "result": "PASS",
+      "from": "reality-xhttp2",
+      "to": "reality-xhttp",
+      "seconds": 43.899,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "reality-xhttp",
+      "trial": 1,
+      "result": "PASS",
+      "from": "reality-xhttp",
+      "to": "hy2-wg",
+      "seconds": 30.897,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "reality-xhttp",
+      "trial": 2,
+      "result": "PASS",
+      "from": "reality-xhttp",
+      "to": "hy2-wg",
+      "seconds": 37.208,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "reality-xhttp",
+      "trial": 3,
+      "result": "PASS",
+      "from": "reality-xhttp",
+      "to": "hy2-wg",
+      "seconds": 46.158,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2-wg",
+      "trial": 1,
+      "result": "PASS",
+      "from": "hy2-wg",
+      "to": "hy2o-wg",
+      "seconds": 29.004,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2-wg",
+      "trial": 2,
+      "result": "PASS",
+      "from": "hy2-wg",
+      "to": "reality-xhttp2",
+      "seconds": 51.963,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2-wg",
+      "trial": 3,
+      "result": "PASS",
+      "from": "hy2-wg",
+      "to": "reality-xhttp2",
+      "seconds": 50.123,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2o-wg",
+      "trial": 1,
+      "result": "PASS",
+      "from": "hy2o-wg",
+      "to": "reality-xhttp2",
+      "seconds": 44.899,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2o-wg",
+      "trial": 2,
+      "result": "PASS",
+      "from": "hy2o-wg",
+      "to": "reality-xhttp2",
+      "seconds": 38.555,
+      "drop_verified": true,
+      "over_guide": false
+    },
+    {
+      "transport": "hy2o-wg",
+      "trial": 3,
+      "result": "PASS",
+      "from": "hy2o-wg",
+      "to": "reality-xhttp2",
+      "seconds": 42.394,
+      "drop_verified": true,
+      "over_guide": false
+    }
+  ]
+}
