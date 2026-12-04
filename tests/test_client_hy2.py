@@ -81,7 +81,8 @@ class HysteriaRouting(unittest.TestCase):
             response, = config['outbounds']
             self.assertEqual(response['type'], 'socks5')
             self.assertEqual(response['socks5']['addr'], f'127.0.0.1:{backend.SOCKS_PORT}')
-            self.assertEqual(config['acl']['inline'], [response['name'] + '(all)'])
+            self.assertNotIn('acl', config)
+            self.assertNotIn('resolver', config)
             self.assertEqual('obfs' in config, protocol == 'hy2o')
 
     def test_does_not_reuse_wg_or_interserver_ports(self):

@@ -5,6 +5,8 @@
 - Add optional Hysteria2 client ingress on VPS-1, with separate listeners,
   certificate-pinned profiles, QR export, per-client revocation, the existing
   split routes and DNS policy, and private-address filtering at both ends.
+- Keep Hysteria2 client DNS inside Xray by using its sole SOCKS outbound
+  without the catch-all ACL that enables system name resolution.
 - Confirm foreign egress against one TLS endpoint when DNS selects different
   backends for the two checks, preserving the saved egress fingerprint.
 - Keep diagnostic SOCKS requests on the tunnel even when the administrator's

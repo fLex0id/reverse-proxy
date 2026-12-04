@@ -51,13 +51,15 @@ def server_config(cfg, protocol, bind):
     socks_secret, stats_secret = cfg.get('HY2C_SOCKS_PASS', ''), cfg.get('HY2C_STATS_SECRET', '')
     if not STATS_SECRET.fullmatch(socks_secret) or not STATS_SECRET.fullmatch(stats_secret):
         raise ValueError('отсутствуют локальные учётные данные клиентской службы')
+    # Hysteria installs its system resolver whenever an ACL is configured,
+    # even with one catch-all rule. The sole SOCKS outbound forwards the name
+    # unchanged to Xray so rp's split DNS remains the only client resolver.
     config = {
         'listen': f'{bind}:{port}',
         'tls': {'cert': str(RUNTIME / 'client.crt'), 'key': str(RUNTIME / 'client.key')},
         'auth': {'type': 'http', 'http': {'url': f'http://127.0.0.1:{AUTH_PORT}/{protocol}'}},
         'outbounds': [{'name': 'xr', 'type': 'socks5', 'socks5': {
             'addr': f'127.0.0.1:{SOCKS_PORT}', 'username': 'hy2-ingress', 'password': socks_secret}}],
-        'acl': {'inline': ['xr(all)']},
         'trafficStats': {'listen': f'127.0.0.1:{STATS_PORT[protocol]}', 'secret': stats_secret},
     }
     if protocol == 'hy2o':
