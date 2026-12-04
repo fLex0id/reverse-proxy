@@ -180,6 +180,26 @@ factory value 1080, preserving other operator values; `rp push` updates the peer
 Both runtime link MTUs must match their generated files. Values below 1228 cannot
 carry QUIC's minimum UDP datagram over IPv4 and are rejected during rendering.
 
+## Hysteria2 client tests
+
+Prepare the usual WireGuard fixture on Debian, and install the pinned
+Hysteria client binary there. Enable all three client entrances on VPS-1
+and complete `rp push` before the probes. The scripts use temporary credentials
+for the two native entrances. They expect the laboratory interface `ens18`.
+
+```bash
+python3 lab/client_ingress_matrix.py --lab1 hy2-rpm --client hy2-deb \
+  --hysteria /usr/local/bin/hysteria --output /root/rp-evidence/client-matrix
+python3 lab/client_ingress_security.py --lab1 hy2-rpm --client hy2-deb \
+  --hysteria /usr/local/bin/hysteria --output /root/rp-evidence/client-security
+```
+
+The security run stops VPS-1 Xray after arming a separate recovery timer.
+It records failures for each ingress, verifies recovery, and checks a
+private packet capture for the test destinations and DNS names. Run it
+outside other test operations. Keep captures private and publish aggregate
+results only.
+
 ## Final stability run
 
 Finish clean acceptance and verify the installed artifact against the candidate
