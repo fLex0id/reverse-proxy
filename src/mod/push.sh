@@ -154,7 +154,9 @@ push_wait() {
     return 1
   fi
   local res_now
-  res_now=$(tr_results 2>/dev/null) && push_results_ok "$res_now" || {
+  # T1–T3 switch transports on VPS-2. The result file can be ready while
+  # the selected reverse SSH door is still being registered again.
+  res_now=$(vps2_read '/usr/local/bin/rp results' 2>/dev/null) && push_results_ok "$res_now" || {
     err "FAILED/UNKNOWN: нет полного успешного результата T1–T3 всех транспортов; обновление НЕ подтверждено"
     return 1
   }

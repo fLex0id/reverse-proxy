@@ -16,13 +16,14 @@ ORDER = 'reality-xhttp2 reality-xhttp hy2-wg hy2o-wg'
 GOOD = '\n'.join(t + '=ok' for t in ORDER.split())
 
 class PushAcceptance(unittest.TestCase):
-    def run_wait(self, results, install_rc='0', sync_rc='0'):
+    def run_wait(self, results, install_rc='0', sync_rc='0', interrupted=False):
         source = SINGLE.read_text()
         self.assertTrue(source.endswith('main "$@"\n'))
         with tempfile.TemporaryDirectory() as d:
             Path(d, 'functions.sh').write_text(source.rsplit('main "$@"', 1)[0])
             env = dict(os.environ, TEST_RESULTS=results, TEST_RC=install_rc,
-                       TEST_SYNC_RC=sync_rc, TEST_DIR=d, RP_ASCII='1')
+                       TEST_SYNC_RC=sync_rc, TEST_DIR=d, TEST_INTERRUPTED='1' if interrupted else '0',
+                       RP_ASCII='1')
             script = r'''
 source "$TEST_DIR/functions.sh"
 STATE=$TEST_DIR
@@ -31,7 +32,10 @@ sleep() { :; }
 note() { :; }
 route_sync_locked() { return "$TEST_SYNC_RC"; }
 wait_exit() { return 0; }
-vps2_read() { return 1; }
+vps2_read() {
+  [[ $1 == '/usr/local/bin/rp results' ]] || return 1
+  printf '%s\n' "$TEST_RESULTS"
+}
 vps2_run() {
   case "$1" in
     'cat /var/lib/rp/push.rc 2>/dev/null') printf '%s\n' "$TEST_RC" ;;
@@ -39,7 +43,10 @@ vps2_run() {
     *) return 1 ;;
   esac
 }
-tr_results() { printf '%s\n' "$TEST_RESULTS"; }
+tr_results() {
+  [[ $TEST_INTERRUPTED == 0 ]] || return 255
+  printf '%s\n' "$TEST_RESULTS"
+}
 push_wait
 '''
             p = subprocess.run(['bash', '-c', script], env=env,
@@ -54,6 +61,12 @@ push_wait
 
     def test_full_results_commit(self):
         p, confirmed = self.run_wait(GOOD)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertTrue(confirmed)
+        self.assertIn('FULL_OK', p.stdout)
+
+    def test_read_only_retry_recovers_results_after_reverse_ssh_interrupt(self):
+        p, confirmed = self.run_wait(GOOD, interrupted=True)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertTrue(confirmed)
         self.assertIn('FULL_OK', p.stdout)

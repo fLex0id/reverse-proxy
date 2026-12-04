@@ -20,7 +20,7 @@ OWNER_DIAG_FUNCTIONS = {'main', 'menu_main', 'cmd_test', 'wait_exit_once', 'sx',
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
 FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs', 'py_install',
-                          'cmd_upgrade', 'upg_list'} | PYTHON_FUNCTIONS
+                          'cmd_upgrade', 'upg_list', 'push_wait'} | PYTHON_FUNCTIONS
 POLISH_FILES = {Path('usr/local/lib/rp/teleport-status.sh'),
                 Path('etc/systemd/journald@rp.conf.d/90-rp-retention.conf')}
 POLISH_UNITS = {Path('etc/systemd/system/' + name + '.service')
@@ -129,7 +129,7 @@ def main():
     parser.add_argument('--allow-teleport', action='store_true',
                         help='Expect the optional Teleport command in the help')
     parser.add_argument('--allow-final-polish', action='store_true',
-                        help='Expect owner-approved failback, logging and uninstall changes')
+                        help='Expect owner-approved failback, logging, uninstall and push verification changes')
     parser.add_argument('--allow-quiet-sync', action='store_true',
                         help='Expect the opt-in quiet route synchronisation command')
     parser.add_argument('--allow-client-ingress', action='store_true',
