@@ -55,6 +55,13 @@ class HysteriaCredentials(unittest.TestCase):
         with self.assertRaises(ValueError):
             backend.authenticate(self.path, 'hy2', 'alice:' + 'p' * 36)
 
+    def test_removal_of_a_client_with_no_running_listener_needs_no_kick_api(self):
+        backend.mutate(self.path, 'add', 'alice', 'hy2', self.stats)
+        backend.mutate(self.path, 'add', 'bob', 'hy2o', self.stats)
+        with patch.object(backend, 'stats_request', side_effect=AssertionError):
+            backend.mutate(self.path, 'revoke', 'alice', None, self.stats, inactive=True)
+        self.assertEqual(list(backend.load(self.path)), ['bob'])
+
     def test_export_contains_pin_and_salamander_only_for_selected_profile(self):
         row = {'protocol': 'hy2', 'password': 'p' * 36, 'revoked': False}
         plain, uri = backend.profile(row, 'alice', '192.0.2.1', 4443, 'proxy.example', 'A' * 64, '')

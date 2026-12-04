@@ -265,8 +265,17 @@ client_hy2_add() {
 }
 
 client_hy2_del() {
-  local name=$1
-  client_hy2_python revoke "$name" &&
+  local name=$1 kind unit
+  local -a options=()
+  kind=$(client_hy2_names | awk -F '\t' -v n="$name" '$1==n {print $2}') || return 1
+  [[ $kind == hy2 || $kind == hy2o ]] || return 1
+  unit=$(client_hy2_service "$kind")
+  # A disabled and stopped listener cannot have any active sessions to kick.
+  if ! client_hy2_enabled "$kind" &&
+     [[ $(systemctl show "$unit.service" --property=ActiveState --value) == inactive ]]; then
+    options+=(--inactive)
+  fi
+  client_hy2_python revoke "$name" "${options[@]}" &&
     rm -f -- "/root/rp-clients/$name.hysteria.yaml" "/root/rp-clients/.$name.hysteria.uri"
 }
 

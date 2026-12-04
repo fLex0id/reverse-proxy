@@ -180,7 +180,7 @@ def total_bytes(protocols, path):
     return count
 
 
-def mutate(path, action, name, protocol, stats_path):
+def mutate(path, action, name, protocol, stats_path, inactive=False):
     if not NAME.fullmatch(name):
         raise ValueError('invalid client name')
     data = load(path)
@@ -197,9 +197,11 @@ def mutate(path, action, name, protocol, stats_path):
         if not row['revoked']:
             row['revoked'] = True
             save(path, data)
-        secret = stats_path.read_text(encoding='ascii').strip()
-        if not STATS_SECRET.fullmatch(secret) or stats_request(STATS_PORT[row['protocol']], secret, '/kick', [name]) != 200:
-            raise ValueError('client revoked, active session cleanup must be retried')
+        if not inactive:
+            secret = stats_path.read_text(encoding='ascii').strip()
+            if not STATS_SECRET.fullmatch(secret) or stats_request(
+                    STATS_PORT[row['protocol']], secret, '/kick', [name]) != 200:
+                raise ValueError('client revoked, active session cleanup must be retried')
         del data[name]
         save(path, data)
 
@@ -239,7 +241,9 @@ def main():
     add = actions.add_parser('add')
     add.add_argument('name')
     add.add_argument('protocol', choices=STATS_PORT)
-    actions.add_parser('revoke').add_argument('name')
+    revoke = actions.add_parser('revoke')
+    revoke.add_argument('name')
+    revoke.add_argument('--inactive', action='store_true')
     export = actions.add_parser('profile')
     export.add_argument('name')
     export.add_argument('host')
@@ -258,7 +262,8 @@ def main():
         elif args.action == 'traffic':
             print(total_bytes(args.protocols, args.stats_file))
         elif args.action in ('add', 'revoke'):
-            mutate(args.db, args.action, args.name, getattr(args, 'protocol', None), args.stats_file)
+            mutate(args.db, args.action, args.name, getattr(args, 'protocol', None), args.stats_file,
+                   inactive=getattr(args, 'inactive', False))
         elif args.action == 'profile':
             row = load(args.db).get(args.name)
             if not row or row['revoked']:
