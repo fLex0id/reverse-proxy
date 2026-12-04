@@ -19,7 +19,8 @@ STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
 OWNER_DIAG_FUNCTIONS = {'main', 'menu_main'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
-FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs'} | PYTHON_FUNCTIONS
+FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs',
+                          'cmd_upgrade', 'upg_list'} | PYTHON_FUNCTIONS
 POLISH_FILES = {Path('usr/local/lib/rp/teleport-status.sh'),
                 Path('etc/systemd/journald@rp.conf.d/90-rp-retention.conf')}
 POLISH_UNITS = {Path('etc/systemd/system/' + name + '.service')

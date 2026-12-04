@@ -78,6 +78,22 @@ failback_permitted hy2-wg
                     self.assertEqual(result.returncode == 0, permitted, result.stderr)
 
 
+class CoreUpgradeAcceptance(unittest.TestCase):
+    def test_explicit_and_menu_upgrades_use_the_accepted_ceiling(self):
+        result = invoke(r'''
+source "$1"
+XRAY_PINNED=26.4.25 HY2_PINNED=2.8.2 XRAY_BIN=/unused
+cf() { echo 26.4.25; }
+gh_tags() { printf '%s\n' 26.11.9 26.4.25 26.3.27; }
+need_vps1() { :; }; die() { exit 1; }; yesno() { exit 9; }
+[[ $(upg_list xray) == $'26.4.25\n26.3.27' ]] || exit 2
+upg_accepted hy2 2.8.2 || exit 3
+! upg_accepted hy2 2.14.0 || exit 4
+cmd_upgrade xray 26.11.9
+''', ROOT / "src/mod/update.sh")
+        self.assertEqual(result.returncode, 1, result.stderr)
+
+
 class TeleportMaintenance(unittest.TestCase):
     def run_helper(self, command, *args, **env):
         return invoke(f'source "$1"; shift; {command} "$@"',
