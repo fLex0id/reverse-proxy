@@ -1,0 +1,9 @@
+{
+  "candidate": "f542a3a",
+  "scenario": "Only the native Hysteria2 client generated traffic on the reserve; readiness was checked again after the automatic priority return",
+  "busy_samples": 36,
+  "successful_reserve_samples": 36,
+  "configured_idle_seconds": 120,
+  "observed_priority_return_seconds": 149.31,
+  "result": "PASS"
+}
