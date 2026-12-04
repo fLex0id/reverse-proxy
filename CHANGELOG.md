@@ -5,6 +5,8 @@
 - Keep Xray's reverse SSH and health checks compatible with both freedom rule
   formats. Keep the existing core pins and block newer versions from the
   operator upgrade path until their two-server acceptance is complete.
+- Add a passive inter-server capture and comparison tool with exclusive
+  private output, transport port selection and SNI hidden by default.
 - Add idle-aware priority return using a counter of inner client IP packets and
   the existing management connection. Keep manual selection and existing
   failback settings. An idle retry window starts only when a higher-priority
