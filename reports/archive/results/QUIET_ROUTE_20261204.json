@@ -1,0 +1,23 @@
+{
+  "initial_candidate": "f542a3a",
+  "initial_push": "FAIL: result read lost reverse SSH; complete results remained on VPS-2",
+  "initial_exit": "ROLLED_BACK; polling restored on both nodes",
+  "fixed_push_code": "92236c1",
+  "fixed_push": "PASS FULL_OK",
+  "final_state": "poll restored on both nodes, FULL_OK and confirmed",
+  "active_quiet_tests": [
+    "fresh primary hint",
+    "verified block and real WireGuard HTTPS through stream-up",
+    "manual stream-up and client HTTPS"
+  ],
+  "recovery": {
+    "transport": "reality-xhttp2",
+    "trial": 1,
+    "result": "PASS",
+    "from": "reality-xhttp2",
+    "to": "reality-xhttp",
+    "seconds": 93.67,
+    "drop_verified": true,
+    "over_guide": false
+  }
+}
