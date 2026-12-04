@@ -7,6 +7,8 @@
   operator upgrade path until their two-server acceptance is complete.
 - Add a passive inter-server capture and comparison tool with exclusive
   private output, transport port selection and SNI hidden by default.
+- Permit verified certificate rotation when an installed Teleport proxy is
+  already stopped because its certificate expired.
 - Add idle-aware priority return using a counter of inner client IP packets and
   the existing management connection. Keep manual selection and existing
   failback settings. An idle retry window starts only when a higher-priority

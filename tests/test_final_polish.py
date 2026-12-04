@@ -193,6 +193,7 @@ restorecon() { :; }; teleport() { :; }
 openssl() { echo 'SHA256 Fingerprint=candidate'; }
 teleport_wait_cluster() { :; }; warn() { echo "$*"; }; err() { echo "$*" >&2; }
 systemctl() {
+  [[ $1 != is-active ]] || return 3
   [[ $1 != restart ]] && return 0
   if [[ -f $TEST_STATE/first_restart_failed ]]; then return 0; fi
   touch "$TEST_STATE/first_restart_failed"
