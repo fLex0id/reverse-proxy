@@ -64,7 +64,7 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
     run(flake, *map(str, python_paths))
     run(str(ROOT / 'tools/compare-functions.sh'), '--dist', str(dist), '--allow-vps2-ssh22',
         '--allow-stream-up-sni-h2', '--allow-owner-diag', '--allow-explicit-sni', '--allow-teleport',
-        '--allow-final-polish')
+        '--allow-final-polish', '--allow-quiet-sync')
 
     module_names = (ROOT / 'src/modules.list').read_text().splitlines()
     module_names += ['main/distribution.sh', 'lib/python-sources.sh']

@@ -25,6 +25,7 @@ POLISH_FILES = {Path('usr/local/lib/rp/teleport-status.sh'),
                 Path('etc/systemd/journald@rp.conf.d/90-rp-retention.conf')}
 POLISH_UNITS = {Path('etc/systemd/system/' + name + '.service')
                 for name in ('rp-hy2', 'rp-hy2o', 'rp-watch', 'rp-xray@')}
+QUIET_SYNC_FUNCTIONS = {'cmd_tunnel'}
 SSH22_PATH = 'usr/local/lib/rp/ssh22.sh'
 OLD_SSH22_NOTICE = ('  rp_msg "SSH снаружи можно закрыть: доступ с VPS-1 по туннелю '
                     'сохранится (правило для 10.77.0.1)."\n').encode()
@@ -126,6 +127,8 @@ def main():
                         help='Expect the optional Teleport command in the help')
     parser.add_argument('--allow-final-polish', action='store_true',
                         help='Expect owner-approved failback, logging and uninstall changes')
+    parser.add_argument('--allow-quiet-sync', action='store_true',
+                        help='Expect the opt-in quiet route synchronisation command')
     args = parser.parse_args()
     baseline = subprocess.check_output(['git', 'show', args.baseline + ':rp.sh'],
                                        cwd=ROOT, text=True)
@@ -158,6 +161,8 @@ def main():
             differences |= TELEPORT_FUNCTIONS
         if args.allow_final_polish:
             differences |= FINAL_POLISH_FUNCTIONS
+        if args.allow_quiet_sync:
+            differences |= QUIET_SYNC_FUNCTIONS
         python_differences = PYTHON_FUNCTIONS if args.allow_final_polish else set()
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),

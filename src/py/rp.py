@@ -22,6 +22,9 @@ TPROXY_PORT = 14205
 DNS_HIJACK_PORT = 14206
 SOCKS_PORT = 1080
 ECHO_PORT = 7000
+ROUTE_HINT_FILE = "/run/rp-echo/hint"
+ROUTE_HINT_PEERS = ("127.0.0.1", "10.77.0.2")
+ROUTE_HINT_RE = re.compile(rb"rp-route ((?:auto|manual)/(?:reality-xhttp2?|hy2o?-wg))\n")
 EXIT_MARK = 255          # метка исходящих пакетов Xray в режимах hy2 (ip rule → таблица 200)
 EXIT_TABLE = 200
 PROBE_URL = "https://www.gstatic.com/generate_204"
@@ -696,6 +699,8 @@ def vps2_conf(cfg, order):
         die("WATCH_MAX должен быть >= WATCH_MIN")
     lines += [f'WATCH_MIN="{wmin}"', f'WATCH_MAX="{wmax}"']
     lines.append('ECHO_PORT="%d"' % ECHO_PORT)
+    if cfg.get("ROUTE_SYNC_MODE") == "quiet":
+        lines.append('ROUTE_HINT="1"')
     return "\n".join(lines) + "\n"
 
 
@@ -841,6 +846,26 @@ def cmd_rpf(args):
     print(0)
 
 
+def save_route_hint(head, peer, path=None):
+    """Тихий режим: запомнить «режим/транспорт» из начала полезной нагрузки UP вместе с uptime VPS-1.
+
+    Принимается только от локального Xray (обратный канал) и от VPS-2 внутри wg-exit. Подсказка
+    не меняет маршрут: rp на VPS-1 сверяет её по управляющему SSH. Ошибки записи пробу не рвут."""
+    found = ROUTE_HINT_RE.match(head)
+    if not found or peer not in ROUTE_HINT_PEERS:
+        return False
+    path = path or ROUTE_HINT_FILE
+    try:
+        with open("/proc/uptime", encoding="ascii") as f:
+            now = int(float(f.read().split()[0]))
+        with open(path + ".new", "w", encoding="ascii") as f:
+            f.write("%d %s\n" % (now, found[1].decode("ascii")))
+        os.replace(path + ".new", path)
+    except (OSError, ValueError, IndexError):
+        return False
+    return True
+
+
 def cmd_echo(args):
     """Эхо-сервер для проб T3: «DN n» — отдать n байт, «UP n» — принять n байт и ответить «OK n»."""
     import asyncio
@@ -858,11 +883,15 @@ def cmd_echo(args):
                     n -= min(n, len(chunk))
                     await w.drain()
             elif line[0] == "UP":
+                head = b""
                 while n > 0:
                     b = await asyncio.wait_for(r.read(min(n, 65536)), 20)
                     if not b:
                         return
                     n -= len(b)
+                    if len(head) < 64:
+                        head += b[:64 - len(head)]
+                save_route_hint(head, (w.get_extra_info("peername") or ("",))[0])
                 w.write(("OK %s\n" % line[1]).encode())
                 await w.drain()
         except (asyncio.TimeoutError, ConnectionError, OSError):

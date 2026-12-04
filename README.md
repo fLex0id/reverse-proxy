@@ -198,6 +198,7 @@ fi
 | Возврат на приоритетный транспорт | `rp failback idle`, `rp failback passive`, `rp failback active` |
 | Ручной транспорт | `rp tunnel reality-xhttp2`, `reality-xhttp`, `hy2-wg` или `hy2o-wg` |
 | Согласование состояния | `rp tunnel status`, `rp tunnel sync` |
+| Редкий управляющий SSH (опция, [описание](docs/QUIET_SYNC_RU.md)) | `rp tunnel quiet on`, `off`, `status` |
 | DNS | `rp dns show`, `rp dns test`, `rp dns set quad9 cloudflare` |
 | Правила РФ | `rp ru status`, `rp ru update`, `rp ru proxy ДОМЕН`, `rp ru direct ДОМЕН`, `rp ru del ДОМЕН` |
 | Диагностика | `rp status`, `rp doctor`, `rp diag`, `rp logs 80` |

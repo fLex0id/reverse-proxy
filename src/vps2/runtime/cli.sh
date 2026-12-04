@@ -205,8 +205,9 @@ xfer_down() {
   [[ ${got:-} =~ ^[[:space:]]*[0-9]+[[:space:]]*$ ]] || got=0
   printf '%d\n' "$got"
 }
-xfer_up() {
-  timeout "${4:-20}" bash -c 'exec 3<>/dev/tcp/$0/$1 || exit 1; printf "UP %d\n" "$2" >&3; head -c "$2" /dev/zero >&3; read -r -t "$3" l <&3; [[ $l == "OK $2" ]]' "$1" "$2" "$3" "${5:-15}" 2>/dev/null
+xfer_up() { # хост порт байт [таймаут] [ожидание ответа] [подсказка маршрута]
+  # Подсказка занимает начало нагрузки вместо нулей: объём пробы не меняется.
+  timeout "${4:-20}" bash -c 'exec 3<>/dev/tcp/$0/$1 || exit 1; h=; [[ -z $4 ]] || printf -v h "rp-route %s\n" "$4"; printf "UP %d\n%s" "$2" "$h" >&3; head -c "$(($2 - ${#h}))" /dev/zero >&3; read -r -t "$3" l <&3; [[ $l == "OK $2" ]]' "$1" "$2" "$3" "${5:-15}" "${6:-}" 2>/dev/null
 }
 # WireGuard is quiet until the first packet. Without PersistentKeepalive, merely
 # starting the interface and waiting for a handshake (old T2 logic) is a deadlock.
@@ -233,6 +234,14 @@ probe_size() {
   [[ $raw =~ ^[[:space:]]*[0-9]+[[:space:]]*$ ]] || raw=$RANDOM
   printf '%d\n' "$((640 + raw % 1409))"
 }
+# Тихий режим VPS-1 (ROUTE_HINT=1): проба уже выбранного транспорта несёт «режим/транспорт».
+route_hint() {
+  local t=$1 m
+  [[ ${ROUTE_HINT:-0} == 1 && $t == "$(active)" ]] || return 0
+  m=$(mode_get) || return 0
+  [[ $m == auto || $m == "manual:$t" ]] || return 0
+  printf '%s/%s\n' "${m%%:*}" "$t"
+}
 func_ok() {
   local t=$1 h p dn up
   if [[ $t == hy2* ]]; then
@@ -247,7 +256,7 @@ func_ok() {
   fi
   read -r h p < <(tr_probe_addr "$t")
   dn=$(probe_size); up=$(probe_size)
-  [[ $(xfer_down "$h" "$p" "$dn") -eq "$dn" ]] && xfer_up "$h" "$p" "$up"
+  [[ $(xfer_down "$h" "$p" "$dn") -eq "$dn" ]] && xfer_up "$h" "$p" "$up" "" "" "$(route_hint "$t")"
 }
 t1_check() { # T1: доступность порта / UDP-сессии
   local t=$1 port

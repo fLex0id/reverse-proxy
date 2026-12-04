@@ -60,7 +60,8 @@ main() {
       need_root; need_vps1
       case ${1:-status} in
         status) vps2_read '/usr/local/bin/rp failback status' ;;
-        passive|active|idle) lock; vps2_run "/usr/local/bin/rp failback $1" ;;
+        # Тихий режим должен узнать о новой политике при ближайшей сверке.
+        passive|active|idle) lock; vps2_run "/usr/local/bin/rp failback $1" && rm -f -- "$STATE/route-quiet" ;;
         *) err "rp failback [status|passive|active|idle]"; return 2 ;;
       esac ;;
     _route_sync) need_root; need_vps1; route_sync ;;

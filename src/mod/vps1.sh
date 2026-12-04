@@ -286,6 +286,7 @@ After=network.target
 User=rp
 Group=rp
 ExecStart=/usr/bin/python3 -I $RP_PY echo
+RuntimeDirectory=rp-echo
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

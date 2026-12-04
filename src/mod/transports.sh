@@ -101,6 +101,9 @@ cmd_tunnel() {
       note "Маршрут Xray VPS-1: $(cat "$STATE/route-target" 2>/dev/null || echo не синхронизирован)"
       [[ ! -s $STATE/route-transition ]] || transition_show
       return 0 ;;
+    quiet)
+      cmd_route_quiet "${2:-status}"
+      return $? ;;
     recover)
       [[ $# -ge 2 ]] || { err "Использование: rp tunnel recover reality-xhttp"; return 2; }
       route_recover "$2"
@@ -113,7 +116,7 @@ cmd_tunnel() {
       err "Состояние VPS-2 не подтверждено, маршрут VPS-1 оставлен без изменений"
       return 1 ;;
     auto|reality-xhttp|reality-xhttp2|hy2-wg|hy2o-wg) : ;;
-    *) die "rp tunnel [status|select|sync|recover TRANSPORT|auto|reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg]" ;;
+    *) die "rp tunnel [status|select|sync|quiet [status|on|off]|recover TRANSPORT|auto|reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg]" ;;
   esac
   [[ $desired == auto ]] || tr_has "$desired" || { err "Транспорт $desired не включён в настройках VPS-1"; return 1; }
   if [[ $desired == auto ]]; then
