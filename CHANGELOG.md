@@ -12,6 +12,7 @@
   backends for the two checks, preserving the saved egress fingerprint.
 - Keep diagnostic SOCKS requests on the tunnel even when the administrator's
   shell has proxy overrides or a personal curl configuration.
+- Report an unavailable reverse SSH path without an internal Bash warning.
 - Keep Xray's reverse SSH and health checks compatible with both freedom rule
   formats. Keep the existing core pins and block newer versions from the
   operator upgrade path until their two-server acceptance is complete.
