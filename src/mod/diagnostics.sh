@@ -1,5 +1,27 @@
 #!/usr/bin/env bash
-wait_exit_once() { local ip; ip=$(sx -m 6 https://api.ipify.org 2>/dev/null) && [[ -n $ip ]] && { [[ -z $(cf VPS2_IPH) || $(ip_hash "$ip") == "$(cf VPS2_IPH)" ]]; }; }
+egress_same_endpoint() {
+  local endpoint reference actual result
+  # Different resolvers can select different IPs for the same service. Compare
+  # the same TLS endpoint on both paths without changing the saved fingerprint.
+  result=$(RP_READ_RETRIES=1 vps2_read 'set -uo pipefail
+    address=$(getent ahostsv4 api.ipify.org | awk '\''NR==1 {ip=$1} END {print ip}'\'') || exit 1
+    python3 -I -c '\''import ipaddress,sys; sys.exit(not ipaddress.IPv4Address(sys.argv[1]).is_global)'\'' "$address" || exit 1
+    public_ip=$(curl -4fsS --noproxy "*" -m 6 --resolve "api.ipify.org:443:$address" https://api.ipify.org) || exit 1
+    printf "%s %s\n" "$address" "$public_ip"') || return 1
+  read -r endpoint reference <<<"$result"
+  [[ $endpoint =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $reference =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  actual=$(sx -m 6 --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return 1
+  [[ $actual == "$reference" ]] || return 1
+  printf '%s\n' "$reference"
+}
+
+wait_exit_once() {
+  local ip known
+  ip=$(sx -m 6 https://api.ipify.org 2>/dev/null) && [[ -n $ip ]] || return 1
+  known=$(cf VPS2_IPH)
+  [[ -z $known || $(ip_hash "$ip") == "$known" ]] && return 0
+  ip=$(egress_same_endpoint 2>/dev/null) && [[ $(ip_hash "$ip") == "$known" ]]
+}
 wait_exit() { local t=0; while ((t < 90)); do wait_exit_once && return 0; sleep 3; t=$((t + 3)); done; return 1; }
 failclosed_static() {
   local rules
@@ -244,6 +266,10 @@ cmd_test() {
   ip=$(sx -m 12 https://api.ipify.org 2>/dev/null || true)
   want=$(vps2_read 'curl -4 -fsS -m 8 https://api.ipify.org' 2>/dev/null | tr -d '[:space:]' || true)
   known=$(cf VPS2_IPH)
+  if [[ -n $ip && -n $want && $ip != "$want" ]]; then
+    local pinned
+    if pinned=$(egress_same_endpoint 2>/dev/null); then ip=$pinned; want=$pinned; fi
+  fi
   if [[ $want =~ ^[0-9.]+$ && -n $ip && $ip == "$want" ]]; then
     [[ -z $known ]] && conf_set VPS2_IPH "$(ip_hash "$want")"
     if [[ -n $known && $(ip_hash "$want") != "$known" ]]; then
