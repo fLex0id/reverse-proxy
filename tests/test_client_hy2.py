@@ -120,4 +120,7 @@ class HysteriaRouting(unittest.TestCase):
             self.assertEqual(config['outbounds'][0]['protocol'], 'blackhole')
         guard = rp.vps2_customer_guard(cfg, rp.transports(cfg), 'table ip rp_nat {\n}\n')
         self.assertIn('iifname "rp-wg" ip daddr', guard)
+        reply = 'oifname "lo" meta skuid "xray" ct state established ct direction reply return'
+        self.assertIn(reply, guard)
+        self.assertLess(guard.index(reply), guard.index('meta skuid "xray" ip daddr {'))
         self.assertIn('meta skuid "xray" ip daddr 127.0.0.1 tcp dport 22 return', guard)

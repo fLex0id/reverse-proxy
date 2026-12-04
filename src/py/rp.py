@@ -799,7 +799,10 @@ def vps2_customer_guard(cfg, order, text):
              '    type filter hook forward priority -110; policy accept;',
              f'    iifname "rp-wg" ip daddr {{ {blocked} }} counter drop',
              '  }', '  chain rp_customer_output {',
-             '    type filter hook output priority -110; policy accept;']
+             '    type filter hook output priority -110; policy accept;',
+             # Local TCP probes and Hysteria UDP forwarding need their replies.
+             # The conntrack direction excludes new dials to local services.
+             '    oifname "lo" meta skuid "xray" ct state established ct direction reply return']
     if ports:
         lines.append(f'    meta skuid "xray" ip daddr {server} tcp dport {{ {", ".join(ports)} }} return')
     for _, _, host, port in doors(cfg):
