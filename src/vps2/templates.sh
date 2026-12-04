@@ -30,11 +30,17 @@ EOS
 EOS
   chmod 755 "$d/usr/local/lib/rp/watch.sh" "$d/usr/local/bin/rp"
   {
-    printf '#!/usr/bin/env bash\nset -uo pipefail\n'
-    declare -f teleport_config_fields teleport_ping_version teleport_version_allowed teleport_status
-    printf '%s\n' '[[ -r /var/lib/teleport-rp/role && $(</var/lib/teleport-rp/role) == agent ]] || {' \
-      '  printf >&2 "%s\n" "Агент Teleport не установлен через rp.";' '  exit 1;' '}' \
-      'teleport_status agent'
+    printf '%s\n' '#!/usr/bin/env bash' 'set -uo pipefail' 'STATE=/var/lib/rp' 'declare -A CFG=()' \
+      'ASCII_MODE=0; [[ ${RP_ASCII:-0} != 1 ]] || ASCII_MODE=1' \
+      'R="" B="" C_OK="" C_ERR="" C_WARN="" C_DIM="" C_ACC=""; ASSUME_YES=${ASSUME_YES:-0}'
+    declare -f rp_transliterate ui_printf ok note warn err die run ask yesno cf fetch need_root os_check
+    declare -f teleport_config_fields teleport_ping_version teleport_version_allowed teleport_status \
+      teleport_domain_ok teleport_existing_guard teleport_time_check teleport_check_ports \
+      teleport_install_package teleport_agent_config teleport_agent_owned teleport_agent_control cmd_teleport
+    printf '%s\n' 'need_root' 'case ${1:-status} in' '  status)' \
+      '    teleport_agent_owned 2>/dev/null || die "Агент Teleport не установлен через rp."' \
+      '    teleport_status agent ;;' '  agent|disconnect|remove) cmd_teleport "$1" ;;' \
+      '  *) err "rp teleport status|agent|disconnect|remove"; exit 2 ;;' 'esac'
   } >"$d/usr/local/lib/rp/teleport-status.sh" || return 1
   chmod 755 "$d/usr/local/lib/rp/teleport-status.sh" || return 1
   mkdir -p "$d/etc/systemd/journald@rp.conf.d" || return 1

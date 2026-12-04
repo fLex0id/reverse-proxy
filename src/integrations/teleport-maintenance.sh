@@ -136,14 +136,6 @@ print("Версии подключённых агентов  " + (", ".join(sort
 }
 
 
-teleport_ip_ok() {
-  python3 -I -c 'import ipaddress,sys
-if "%" in sys.argv[1]: sys.exit(1)
-try: addr=ipaddress.ip_address(sys.argv[1])
-except ValueError: sys.exit(1)
-sys.exit(addr.is_unspecified or addr.is_loopback or addr.is_multicast)' "$1"
-}
-
 teleport_acl_rules() {
   python3 -I - "$@" <<'TP_ACL'
 import ipaddress
@@ -151,8 +143,8 @@ import re
 import sys
 
 try:
-    agent = ipaddress.ip_address(sys.argv[1])
-    networks = [ipaddress.ip_network(agent)]
+    agent = ipaddress.ip_address(sys.argv[1]) if sys.argv[1] else None
+    networks = [ipaddress.ip_network(agent)] if agent else []
     networks.extend(ipaddress.ip_network(word, strict=True)
                     for word in re.split(r"[,\s]+", sys.argv[2].strip()) if word)
     if any(network.prefixlen == 0 or "%" in str(network) for network in networks):
@@ -169,13 +161,13 @@ table inet teleport_rp_acl {
 for network in dict.fromkeys(networks):
     family = "ip" if network.version == 4 else "ip6"
     print(f"    {family} saddr {network} tcp dport 4443 return")
-print("""    tcp dport 4443 counter drop
-  }
-}""")
+if networks:
+    print("    tcp dport 4443 counter drop")
+print("  }\n}")
 TP_ACL
 }
 
-teleport_install_acl() {
+teleport_install_acl() (
   local source=$1 rules=/etc/teleport/rp-acl.nft
   local unit=/etc/systemd/system/teleport-rp-acl.service
   local dropin=/etc/systemd/system/teleport.service.d/90-rp-acl.conf
@@ -183,6 +175,7 @@ teleport_install_acl() {
   nft_bin=$(command -v nft) || return 1
   [[ ! -e $rules && ! -e $unit && ! -e $dropin ]] || return 1
   "$nft_bin" -c -f "$source" || return 1
+  trap 'rm -f -- "$rules" "$unit" "$dropin"; systemctl daemon-reload' EXIT
   install -d -m 755 /etc/systemd/system/teleport.service.d &&
     install -m 600 "$source" "$rules" || return 1
   cat >"$unit" <<EOF_TP_ACL || return 1
@@ -201,8 +194,65 @@ EOF_TP_ACL
 BindsTo=teleport-rp-acl.service
 After=teleport-rp-acl.service
 TP_ACL_DROPIN
-  restorecon "$rules" "$unit" "$dropin" && systemctl daemon-reload
-}
+  restorecon "$rules" "$unit" "$dropin" && systemctl daemon-reload || return 1
+  trap - EXIT
+)
+
+teleport_access() (
+  local action=${1:-show} allowed=${2:-} tmp rules=/etc/teleport/rp-acl.nft
+  local unit=teleport-rp-acl.service unitfile=/etc/systemd/system/teleport-rp-acl.service
+  local dropin=/etc/systemd/system/teleport.service.d/90-rp-acl.conf
+  case $action in
+    show)
+      if [[ -r $rules ]] && grep -Fq 'tcp dport 4443 counter drop' "$rules"; then
+        awk '/saddr .*tcp dport 4443 return/ {print $3}' "$rules"
+      else
+        note "Веб-вход Teleport TCP/4443 открыт для всех адресов."
+      fi
+      return ;;
+    set)
+      [[ $allowed =~ [0-9A-Fa-f] ]] || { err "Укажите разрешённые IP или сети через запятую."; return 2; } ;;
+    all)
+      [[ -z $allowed ]] || return 2
+      yesno "Открыть TCP/4443 для всех адресов?" n || return 0
+      [[ -e $rules ]] || return 0 ;;
+    *) err "rp teleport access show | set СПИСОК | all"; return 2 ;;
+  esac
+  tmp=$(mktemp -d /etc/teleport/.rp-acl.XXXXXXXX) || return 1
+  trap 'rm -rf -- "$tmp"' EXIT
+  teleport_acl_rules '' "$allowed" >"$tmp/rules" && nft -c -f "$tmp/rules" || return 1
+  if [[ $action == set ]]; then
+    yesno "Применить список к TCP/4443? Убедитесь, что ваш адрес разрешён." n || return 0
+  fi
+  if [[ -e $rules || -e $unitfile || -e $dropin ]]; then
+    [[ -f $rules && ! -L $rules && -f $unitfile && ! -L $unitfile && -f $dropin && ! -L $dropin ]] &&
+      grep -Fxq 'Description=Teleport TCP/4443 source addresses' "$unitfile" &&
+      grep -Fxq 'BindsTo=teleport-rp-acl.service' "$dropin" ||
+      { err "Правила доступа Teleport не принадлежат rp либо установка неполна."; return 1; }
+    cp -p -- "$rules" "$tmp/previous" && restorecon "$tmp/rules" && mv -T -- "$tmp/rules" "$rules" || return 1
+    if ! restorecon "$rules" || ! nft -f "$rules"; then
+      if ! mv -T -- "$tmp/previous" "$rules"; then
+        trap - EXIT
+        err "Предыдущий список сохранён в $tmp/previous"
+      fi
+      return 1
+    fi
+  else
+    # Refuse to take over a table created by the operator outside this installer.
+    if nft list table inet teleport_rp_acl >/dev/null 2>&1; then
+      err "Обнаружено стороннее правило Teleport. Изменения отменены."
+      return 1
+    fi
+    teleport_install_acl "$tmp/rules" || return 1
+    if ! systemctl start "$unit"; then
+      rm -f -- "$rules" "$unitfile" "$dropin"
+      nft delete table inet teleport_rp_acl >/dev/null 2>&1 || true
+      systemctl daemon-reload
+      return 1
+    fi
+  fi
+  ok "Список доступа Teleport обновлён."
+)
 
 teleport_rotate_cert() (
   local cert=$1 key=$2 dir backup candidate proxy expected served

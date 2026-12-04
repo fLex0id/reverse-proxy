@@ -9,6 +9,8 @@
   private output, transport port selection and SNI hidden by default.
 - Permit verified certificate rotation when an installed Teleport proxy is
   already stopped because its certificate expired.
+- Provide Teleport menus on both roles, allowlist management on VPS-1, and
+  explicit agent enrollment, disable, reconnect and managed removal on VPS-2.
 - Add idle-aware priority return using a counter of inner client IP packets and
   the existing management connection. Keep manual selection and existing
   failback settings. An idle retry window starts only when a higher-priority

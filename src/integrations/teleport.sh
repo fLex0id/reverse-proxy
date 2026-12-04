@@ -156,15 +156,68 @@ if (legacy in ("off", "optional") or
 }
 
 teleport_token() {
+  local -a fields=()
   [[ -t 0 && -t 1 ]] || { err "Откройте интерактивный терминал для токена."; return 1; }
+  mapfile -t fields < <(teleport_config_fields cluster)
+  ((${#fields[@]} == 4)) || return 1
+  note "На VPS-2 выполните sudo rp teleport agent. Имя прокси: ${fields[0]%:4443}"
   tctl tokens add --type=node --ttl=1h --format=text
+}
+
+teleport_agent_owned() {
+  local marker=/var/lib/teleport-rp/role
+  [[ -f $marker && ! -L $marker && $(stat -c '%u:%a' "$marker") == 0:600 && $(<"$marker") == agent ]] &&
+    [[ -f /etc/teleport.yaml && ! -L /etc/teleport.yaml && $(stat -c '%u:%a' /etc/teleport.yaml) == 0:600 ]] || return 1
+  python3 -I - <<'AGENT_OWNED'
+import json
+from pathlib import Path
+import re
+
+cfg = json.loads(Path('/etc/teleport.yaml').read_text())
+agent = cfg['teleport']
+assert set(cfg) == {'version', 'teleport', 'auth_service', 'proxy_service', 'ssh_service'}
+assert cfg['version'] == 'v3'
+assert cfg['auth_service'] == cfg['proxy_service'] == {'enabled': False}
+assert cfg['ssh_service'] == {'enabled': True, 'listen_addr': '127.0.0.1:3022'}
+assert set(agent) <= {'nodename', 'proxy_server', 'auth_token'}
+assert re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,62}', agent['nodename'])
+assert agent['proxy_server'].endswith(':4443')
+assert agent.get('auth_token', '/etc/teleport/join-token') == '/etc/teleport/join-token'
+AGENT_OWNED
+}
+
+teleport_agent_control() {
+  local action=$1 proxy version cluster
+  teleport_agent_owned 2>/dev/null || { err "Агент или его настройки не принадлежат установщику rp."; return 1; }
+  case $action in
+    agent)
+      proxy=$(teleport_config_fields agent) && teleport_domain_ok "${proxy%:4443}" || return 1
+      version=$(rpm -q --qf '%{VERSION}\n' teleport) || return 1
+      cluster=$(teleport_ping_version "$proxy") && teleport_version_allowed "$version" "$cluster" ||
+        { err "Прокси недоступен по проверенному TLS или версия агента выше версии кластера."; return 1; }
+      systemctl enable --now teleport && systemctl is-active --quiet teleport ;;
+    disconnect)
+      yesno "Отключить самостоятельный канал Teleport VPS-2?" n || return 0
+      systemctl disable --now teleport ;;
+    remove)
+      [[ -d /var/lib/teleport && ! -L /var/lib/teleport && ! -L /etc/teleport ]] || return 1
+      yesno "Удалить агент, его пакет и его локальную регистрацию на VPS-2?" n || return 0
+      version=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' teleport) || return 1
+      systemctl disable --now teleport && rpm -e teleport || return 1
+      dnf -y versionlock delete "teleport-$version" || warn "Снимите оставшееся закрепление DNF командой dnf versionlock delete teleport."
+      rm -f -- /etc/teleport/join-token /etc/teleport.yaml /var/lib/teleport-rp/role &&
+        rm -rf -- /var/lib/teleport || return 1
+      rmdir /etc/teleport /var/lib/teleport-rp 2>/dev/null || true
+      note "На VPS-1 отзовите неиспользованные токены. Службы и конфигурация rp сохранены." ;;
+    *) return 2 ;;
+  esac
 }
 
 cmd_teleport() (
   set +x
   umask 077
   local role=${1:-cluster} proxy='' node='' cert='' key='' token='' dir version cluster_version
-  local deployment='' access='' agent_address='' allowed=''
+  local deployment='' access='' allowed=''
   local LOG=/var/log/teleport-rp-install.log
   case $role in
     status|cert)
@@ -179,21 +232,31 @@ cmd_teleport() (
         return 2
       fi
       return ;;
-    admin|token)
+    admin|token|access)
       [[ -r /var/lib/teleport-rp/role && $(</var/lib/teleport-rp/role) == cluster ]] ||
         { err "Сначала установите кластер Teleport."; return 1; }
-      "teleport_$role"
+      shift
+      "teleport_$role" "$@"
       return ;;
     cluster) need_vps1 ;;
-    agent)
+    agent|disconnect|remove)
       [[ -s /etc/rp/rp2.conf ]] || { err "Сначала установите роль VPS-2."; return 1; }
       exec 8>/run/rp-vps2-mutation.lock || return 1
       flock -w 5 8 || { err "Другая операция VPS-2 уже выполняется."; return 1; }
       [[ ! -f $STATE/transaction/pending ]] || {
         err "Обновление VPS-2 не завершено. Сначала подтвердите его или выполните откат."
         return 1
-      } ;;
-    *) err "rp teleport cluster|agent|admin|token|status|cert"; return 2 ;;
+      }
+      if [[ $role != agent ]] || teleport_agent_owned 2>/dev/null; then
+        if [[ $role == agent ]]; then
+          warn "Агент использует прямое соединение VPS-2 с прокси TCP/4443 по исключению P0.1."
+          yesno "Подключить установленный агент?" n || return 0
+        fi
+        teleport_agent_control "$role"
+        return
+      fi
+      warn "Агент использует прямое соединение VPS-2 с прокси TCP/4443 по исключению P0.1." ;;
+    *) err "rp teleport cluster|agent|disconnect|remove|admin|token|status|cert|access"; return 2 ;;
   esac
   os_check
   [[ $(uname -m) == x86_64 && -d /run/systemd/system ]] ||
@@ -221,11 +284,11 @@ cmd_teleport() (
       teleport_validate_keypair "$proxy" "$dir/fullchain.pem" "$dir/key.pem" "$dir" ||
       { err "Проверьте доверие к сертификату, имя прокси и соответствие ключа."; return 1; }
     choose access "Кому разрешить вход на TCP/4443?" all \
-      "all|Открыть для всех|обычная установка" "list|Разрешить по списку|укажите также внешний адрес VPS-2"
+      "all|Открыть для всех|обычная установка" "list|Разрешить по списку|укажите адрес своего устройства"
     if [[ $access == list ]]; then
-      ask agent_address "IPv4 или IPv6 VPS-2, видимый на VPS-1" "" '' "Введите IP-адрес" teleport_ip_ok
-      ask allowed "Адреса или сети администраторов через запятую" "$agent_address" '^[0-9A-Fa-f., :/]+$'
-      teleport_acl_rules "$agent_address" "$allowed" >"$dir/acl.nft" || return 1
+      ask allowed "Адреса или сети через запятую" "" '^[0-9A-Fa-f., :/]+$'
+      [[ $allowed =~ [0-9A-Fa-f] ]] || return 1
+      teleport_acl_rules '' "$allowed" >"$dir/acl.nft" || return 1
     else
       warn "TCP/4443 будет открыт для всех адресов."
     fi

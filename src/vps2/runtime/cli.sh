@@ -689,18 +689,34 @@ ssh22_menu() {
   /usr/local/lib/rp/ssh22.sh status
 }
 # END VPS2 SSH22 MENU
+teleport_menu() {
+  local choice
+  while :; do
+    say "Teleport. Отдельный административный доступ на TCP/4443"
+    say "1 Статус | 2 Подключить агент | 3 Отключить агент | 4 Удалить агент | 0 Назад"
+    read -r choice || return 0
+    case $choice in
+      1) /usr/local/bin/rp teleport status ;;
+      2) /usr/local/bin/rp teleport agent ;;
+      3) /usr/local/bin/rp teleport disconnect ;;
+      4) /usr/local/bin/rp teleport remove ;;
+      0) return ;;
+      *) say "Введите число от 0 до 4" ;;
+    esac
+  done
+}
 menu() {
   while :; do
     if rp_plain_console; then
       say ""
       say "== rp VPS-2 | transport: $(active) =="
-      say "1 Status | 2 Restart | 3 Logs | 4 Retest | 5 Repair NAT | 6 Remove | 7 SSH 22 | 0 Exit"
+      say "1 Status | 2 Restart | 3 Logs | 4 Retest | 5 Repair NAT | 6 Remove | 7 SSH 22 | 8 Teleport | 0 Exit"
       printf '> '
     else
-      printf '\n◆ rp · VPS-2   транспорт: %s\n  1 Статус\n  2 Перезапуск\n  3 Журнал\n  4 Проверить все транспорты заново\n  5 Починить NAT и пересылку\n  6 Удалить\n  7 SSH TCP/22\n  0 Выход\n› ' "$(active)"
+      printf '\n◆ rp · VPS-2   транспорт: %s\n  1 Статус\n  2 Перезапуск\n  3 Журнал\n  4 Проверить все транспорты заново\n  5 Починить NAT и пересылку\n  6 Удалить\n  7 SSH TCP/22\n  8 Teleport\n  0 Выход\n› ' "$(active)"
     fi
     read -r c || exit 0
-    case $c in 1) cmd_status ;; 2) /usr/local/bin/rp restart ;; 3) cmd_logs 60 ;; 4) /usr/local/bin/rp select ;; 5) /usr/local/bin/rp fixnet ;; 6) /usr/local/bin/rp remove ;; 7) ssh22_menu ;; 0) exit 0 ;; *) say "Введите число от 0 до 7" ;; esac
+    case $c in 1) cmd_status ;; 2) /usr/local/bin/rp restart ;; 3) cmd_logs 60 ;; 4) /usr/local/bin/rp select ;; 5) /usr/local/bin/rp fixnet ;; 6) /usr/local/bin/rp remove ;; 7) ssh22_menu ;; 8) teleport_menu ;; 0) exit 0 ;; *) say "Введите число от 0 до 8" ;; esac
   done
 }
 if [[ ${1:-} == --ascii ]]; then RP_ASCII=1; export RP_ASCII; shift; fi
@@ -720,7 +736,7 @@ case ${1:-menu} in
   test) t=$(active); t1_check "$t" && t2_check "$t" && t3_check "$t" && say "T1–T3: ок" ;;
   remove) cmd_remove ;; version) cmd_version ;; confirm) cmd_confirm ;; rollback) cmd_rollback ;;
   results) cmd_results ;; egress) cmd_egress ;; fixnet) cmd_fixnet ;; mode) shift; cmd_mode "$@" ;; failback) shift; cmd_failback "$@" ;; _setorder) shift; cmd_setorder "$@" ;;
-  teleport) if [[ ${2:-status} == status ]]; then /usr/local/lib/rp/teleport-status.sh; else say "rp teleport status"; exit 2; fi ;;
+  teleport) /usr/local/lib/rp/teleport-status.sh "${2:-status}" ;;
   ssh22) /usr/local/lib/rp/ssh22.sh "${2:-status}" ;;
   _func) func_ok "$(active)" ;;
   _fn) shift; "$@" ;;

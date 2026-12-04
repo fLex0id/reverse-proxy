@@ -128,6 +128,38 @@ teleport_wait_cluster proxy.example 1
         for invalid in ["0.0.0.0/0", "::/0", "192.0.2.8;foobar"]:
             self.assertNotEqual(self.run_helper("teleport_acl_rules", "192.0.2.2", invalid).returncode, 0)
 
+    def test_acl_handles_cluster_without_an_agent_and_explicit_public_access(self):
+        admin = self.run_helper("teleport_acl_rules", "", "192.0.2.8")
+        self.assertEqual(admin.returncode, 0, admin.stderr)
+        self.assertIn("192.0.2.8/32 tcp dport 4443 return", admin.stdout)
+        self.assertIn("tcp dport 4443 counter drop", admin.stdout)
+        public = self.run_helper("teleport_acl_rules", "", "")
+        self.assertEqual(public.returncode, 0, public.stderr)
+        self.assertNotIn("counter drop", public.stdout)
+
+    def test_agent_management_requires_owned_state_and_stock_role(self):
+        with tempfile.TemporaryDirectory() as work:
+            temp = Path(work)
+            marker = temp / "state/role"
+            marker.parent.mkdir()
+            conf = temp / "teleport.yaml"
+            helper = temp / "agent.sh"
+            src = (ROOT / "src/integrations/teleport.sh").read_text()
+            src = src.replace("/var/lib/teleport-rp/role", str(marker)).replace("/etc/teleport.yaml", str(conf))
+            helper.write_text(src)
+            if os.geteuid() != 0:
+                self.skipTest("проверка принадлежности файла root требует root")
+            marker.write_text("agent\n")
+            marker.chmod(0o600)
+            script = 'source "$1"; teleport_agent_config proxy.example node >"$2"; chmod 600 "$2"; teleport_agent_owned'
+            result = invoke(script, helper, conf)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            cfg = json.loads(conf.read_text())
+            cfg["auth_service"]["enabled"] = True
+            conf.write_text(json.dumps(cfg))
+            result = invoke('source "$1"; teleport_agent_owned', helper)
+            self.assertNotEqual(result.returncode, 0)
+
     def test_check_missing_ss_is_irrelevant_without_teleport(self):
         result = invoke(r'''
 source "$1"

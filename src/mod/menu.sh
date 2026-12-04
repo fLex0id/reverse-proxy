@@ -44,6 +44,36 @@ menu_tunnel() {
       8) (cmd_transports); pause ;; 9) (lock; cmd_prune); pause ;; 10) (lock; cmd_tunnel select); pause ;; 0) return ;; *) warn "Введите число от 0 до 10"; sleep 1 ;; esac
   done
 }
+menu_teleport() {
+  local c action cert key allowed
+  while :; do
+    cls; banner "Teleport" "отдельный административный доступ на TCP/4443"
+    mi 1 "Установить кластер"; mi 2 "Пригласить администратора"; mi 3 "Токен VPS-2"; mi 4 "Статус"
+    mi 5 "Заменить сертификат"; mi 6 "Разрешённые адреса"; mi 0 "Назад"; mpick c
+    case $c in
+      1) (lock; cmd_teleport cluster) ;;
+      2) (lock; cmd_teleport admin) ;;
+      3) (lock; cmd_teleport token) ;;
+      4) (lock; cmd_teleport status) ;;
+      5)
+        cert=; key=
+        ask cert "Путь к fullchain PEM" "" '^/'
+        ask key "Путь к закрытому ключу PEM" "" '^/'
+        (lock; cmd_teleport cert "$cert" "$key") ;;
+      6)
+        action=; allowed=
+        choose action "Веб-вход Teleport" show "show|Показать список|" \
+          "set|Задать список|включите свой адрес" "all|Открыть для всех|"
+        if [[ $action == set ]]; then
+          ask allowed "IP или сети через запятую" "" '^[0-9A-Fa-f., :/]+$'
+        fi
+        (lock; cmd_teleport access "$action" "$allowed") ;;
+      0) return ;;
+      *) warn "Введите число от 0 до 6" ;;
+    esac
+    pause
+  done
+}
 menu_main() {
   local c
   conf_load
@@ -64,13 +94,13 @@ menu_main() {
     mhead "Обслуживание"
     mi 10 "Обновления (Xray, Hysteria2) >"; mi 11 "Перезапуск"; mi 12 "Удалить rp"
     mi 13 "Сохранить эту версию как команду rp"; mi 14 "Обновить rp из GitHub"
-    mi 15 "Teleport" "установить отдельно от туннеля"; mi 0 "Выход"; mpick c
+    mi 15 "Teleport ›" "отдельно от туннеля"; mi 0 "Выход"; mpick c
     case $c in
       1) menu_clients ;; 2) menu_tunnel ;; 3) menu_ru ;; 4) menu_dns ;;
       5) (lock; cmd_test); pause ;; 6) (lock; cmd_diag_report --fix); pause ;; 7) (cmd_doctor); pause ;; 8) (cmd_status); pause ;; 9) (cmd_logs 60); pause ;;
       10) menu_upd ;; 11) (lock; cmd_restart); pause ;; 12) (lock; cmd_uninstall); pause; [[ -d $STATE ]] || exit 0 ;;   # после удаления меню не нужно
       13) (lock; self_install); pause ;; 14) (lock; self_upgrade); pause ;;
-      15) (lock; cmd_teleport cluster); pause ;;
+      15) menu_teleport ;;
       0) exit 0 ;; *) warn "Введите число от 0 до 15"; sleep 1 ;;
     esac
   done
@@ -116,7 +146,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp upgrade [check|xray [версия]|hy2 [версия]|ru|self]   Xray, Hysteria2, списки, сам rp.sh (с откатом)
   rp ru update|on|off|proxy ДОМЕН|direct ДОМЕН|del ДОМЕН|status   списки РФ
   rp sni [хост…]           проверка кандидатов SNI/masquerade
-  rp teleport [cluster|admin|token|status|cert]   отдельно установить и настроить доступ через Teleport
+  rp teleport [cluster|admin|token|status|cert|access]   отдельно установить и настроить доступ через Teleport
   rp apply | status | logs [N] | restart | uninstall
   rp --ascii               текстовое оформление для VNC/SPICE Linux-консоли
   rp version | help
