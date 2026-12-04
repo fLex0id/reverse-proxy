@@ -793,7 +793,9 @@ def vps2_conf(cfg, order):
 def vps2_customer_guard(cfg, order, text):
     server = str(ipaddress.IPv4Address(cfg['PUBLIC_IP']))
     blocked = ', '.join((*NONPUBLIC_V4, server))
-    ports = [str(int(cfg[VARIANTS[transport]['port']])) for transport in order if transport in VARIANTS]
+    stream_ports = [str(int(cfg[VARIANTS[transport]['port']])) for transport in order if transport in VARIANTS]
+    quic_ports = [str(int(cfg[key])) for transport, key in (('hy2-wg', 'HY2_PORT'), ('hy2o-wg', 'HY2O_PORT'))
+                  if transport in order]
     lines = [text.rstrip().rsplit('}', 1)[0].rstrip(),
              '  chain rp_customer_forward {',
              '    type filter hook forward priority -110; policy accept;',
@@ -803,8 +805,9 @@ def vps2_customer_guard(cfg, order, text):
              # Local TCP probes and Hysteria UDP forwarding need their replies.
              # The conntrack direction excludes new dials to local services.
              '    oifname "lo" meta skuid "xray" ct state established ct direction reply return']
-    if ports:
-        lines.append(f'    meta skuid "xray" ip daddr {server} tcp dport {{ {", ".join(ports)} }} return')
+    for protocol, ports in (('tcp', stream_ports), ('udp', quic_ports)):
+        if ports:
+            lines.append(f'    meta skuid "xray" ip daddr {server} {protocol} dport {{ {", ".join(ports)} }} return')
     for _, _, host, port in doors(cfg):
         if ipaddress.ip_address(host).version == 4:
             lines.append(f'    meta skuid "xray" ip daddr {host} tcp dport {port} return')

@@ -124,3 +124,13 @@ class HysteriaRouting(unittest.TestCase):
         self.assertIn(reply, guard)
         self.assertLess(guard.index(reply), guard.index('meta skuid "xray" ip daddr {'))
         self.assertIn('meta skuid "xray" ip daddr 127.0.0.1 tcp dport 22 return', guard)
+
+    def test_vps2_keeps_only_configured_outer_quic_ports(self):
+        cfg = dict(self.cfg, HY2_PORT='3443', HY2O_PORT='5444')
+        base = 'table ip rp_nat {\n}\n'
+        first = rp.vps2_customer_guard(cfg, ['hy2-wg'], base)
+        both = rp.vps2_customer_guard(cfg, ['hy2o-wg', 'hy2-wg'], base)
+        outer = 'meta skuid "xray" ip daddr 203.0.113.8 udp dport'
+        self.assertIn(outer + ' { 3443 } return', first)
+        self.assertNotIn('5444', first)
+        self.assertIn(outer + ' { 3443, 5444 } return', both)
