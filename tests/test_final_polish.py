@@ -137,6 +137,35 @@ teleport_wait_cluster proxy.example 1
         self.assertEqual(public.returncode, 0, public.stderr)
         self.assertNotIn("counter drop", public.stdout)
 
+    def test_change_web_allowlist_preserves_or_explicitly_unpins_the_agent(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "etc/teleport").mkdir(parents=True)
+            units = root / "etc/systemd/system"
+            units.mkdir(parents=True)
+            (units / "teleport.service.d").mkdir()
+            (units / "teleport.service.d/90-rp-acl.conf").write_text("BindsTo=teleport-rp-acl.service\n")
+            (units / "teleport-rp-acl.service").write_text("Description=Teleport TCP/4443 source addresses\n")
+            source = (ROOT / "src/integrations/teleport-maintenance.sh").read_text()
+            helper = root / "teleport.sh"
+            helper.write_text(source.replace("/etc/", work + "/etc/"))
+            rules = root / "etc/teleport/rp-acl.nft"
+            script = '''
+source "$1"
+yesno() { return 0; }; nft() { return 0; }; ok() { :; }; restorecon() { :; }
+teleport_acl_rules 192.0.2.2 192.0.2.8 >"$2"
+teleport_access set 192.0.2.9
+grep -Fq '192.0.2.2/32 tcp dport 4443 return' "$2" || exit 1
+grep -Fq '192.0.2.9/32 tcp dport 4443 return' "$2" || exit 1
+teleport_access all
+grep -Fxq '# rp-teleport-agent 192.0.2.2' "$2" || exit 1
+if grep -Fq 'counter drop' "$2"; then exit 1; fi
+teleport_access set 192.0.2.9 clear
+if grep -Fq '192.0.2.2' "$2"; then exit 1; fi
+'''
+            result = invoke(script, helper, rules)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_agent_management_requires_owned_state_and_stock_role(self):
         with tempfile.TemporaryDirectory() as work:
             temp = Path(work)

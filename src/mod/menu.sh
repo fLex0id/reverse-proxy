@@ -56,7 +56,7 @@ menu_tunnel() {
   done
 }
 menu_teleport() {
-  local c action cert key allowed
+  local c action cert key allowed agent
   while :; do
     cls; banner "Teleport" "отдельный административный доступ на TCP/4443"
     mi 1 "Установить кластер"; mi 2 "Пригласить администратора"; mi 3 "Токен VPS-2"; mi 4 "Статус"
@@ -72,13 +72,16 @@ menu_teleport() {
         ask key "Путь к закрытому ключу PEM" "" '^/'
         (lock; cmd_teleport cert "$cert" "$key") ;;
       6)
-        action=; allowed=
+        action=; allowed=; agent=
         choose action "Веб-вход Teleport" show "show|Показать список|" \
           "set|Задать список|включите свой адрес" "all|Открыть для всех|"
         if [[ $action == set ]]; then
           ask allowed "IP или сети через запятую" "" '^[0-9A-Fa-f., :/]+$'
+          if yesno "Закрепить или изменить отдельный адрес агента VPS-2?" n; then
+            ask agent "IP VPS-2, который видит кластер, или clear для снятия закрепления" "" '^([0-9A-Fa-f.:]+|clear)$'
+          fi
         fi
-        (lock; cmd_teleport access "$action" "$allowed") ;;
+        (lock; cmd_teleport access "$action" "$allowed" "$agent") ;;
       7) (lock; cmd_teleport remove) ;;
       0) return ;;
       *) warn "Введите число от 0 до 7" ;;

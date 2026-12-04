@@ -144,6 +144,7 @@ import sys
 
 try:
     agent = ipaddress.ip_address(sys.argv[1]) if sys.argv[1] else None
+    unfiltered = len(sys.argv) > 3 and sys.argv[3] == 'all'
     networks = [ipaddress.ip_network(agent)] if agent else []
     networks.extend(ipaddress.ip_network(word, strict=True)
                     for word in re.split(r"[,\s]+", sys.argv[2].strip()) if word)
@@ -151,6 +152,8 @@ try:
         raise ValueError
 except ValueError:
     sys.exit("Введите отдельные IP-адреса или сети CIDR.")
+if agent:
+    print(f'# rp-teleport-agent {agent}')
 print("""add table inet teleport_rp_acl
 delete table inet teleport_rp_acl
 table inet teleport_rp_acl {
@@ -158,10 +161,10 @@ table inet teleport_rp_acl {
     type filter hook prerouting priority -160; policy accept;
     iifname "lo" return
     fib daddr type != local return""")
-for network in dict.fromkeys(networks):
-    family = "ip" if network.version == 4 else "ip6"
-    print(f"    {family} saddr {network} tcp dport 4443 return")
-if networks:
+if not unfiltered and networks:
+    for network in dict.fromkeys(networks):
+        family = "ip" if network.version == 4 else "ip6"
+        print(f"    {family} saddr {network} tcp dport 4443 return")
     print("    tcp dport 4443 counter drop")
 print("  }\n}")
 TP_ACL
@@ -200,8 +203,12 @@ TP_ACL_DROPIN
 
 teleport_access() (
   local action=${1:-show} allowed=${2:-} tmp rules=/etc/teleport/rp-acl.nft
+  local agent='' requested_agent=${3:-}
   local unit=teleport-rp-acl.service unitfile=/etc/systemd/system/teleport-rp-acl.service
   local dropin=/etc/systemd/system/teleport.service.d/90-rp-acl.conf
+  if [[ -r $rules ]]; then
+    agent=$(awk '$1=="#" && $2=="rp-teleport-agent" && NF==3 {print $3; exit}' "$rules")
+  fi
   case $action in
     show)
       if [[ -r $rules ]] && grep -Fq 'tcp dport 4443 counter drop' "$rules"; then
@@ -209,18 +216,19 @@ teleport_access() (
       else
         note "Веб-вход Teleport TCP/4443 открыт для всех адресов."
       fi
-      return ;;
+      return 0 ;;
     set)
-      [[ $allowed =~ [0-9A-Fa-f] ]] || { err "Укажите разрешённые IP или сети через запятую."; return 2; } ;;
+      [[ $allowed =~ [0-9A-Fa-f] ]] || { err "Укажите разрешённые IP или сети через запятую."; return 2; }
+      if [[ $requested_agent == clear ]]; then agent=; elif [[ -n $requested_agent ]]; then agent=$requested_agent; fi ;;
     all)
-      [[ -z $allowed ]] || return 2
+      [[ -z $allowed && -z $requested_agent ]] || return 2
       yesno "Открыть TCP/4443 для всех адресов?" n || return 0
       [[ -e $rules ]] || return 0 ;;
-    *) err "rp teleport access show | set СПИСОК | all"; return 2 ;;
+    *) err "rp teleport access show | set СПИСОК [IP_VPS2|clear] | all"; return 2 ;;
   esac
   tmp=$(mktemp -d /etc/teleport/.rp-acl.XXXXXXXX) || return 1
   trap 'rm -rf -- "$tmp"' EXIT
-  teleport_acl_rules '' "$allowed" >"$tmp/rules" && nft -c -f "$tmp/rules" || return 1
+  teleport_acl_rules "$agent" "$allowed" "$action" >"$tmp/rules" && nft -c -f "$tmp/rules" || return 1
   if [[ $action == set ]]; then
     yesno "Применить список к TCP/4443? Убедитесь, что ваш адрес разрешён." n || return 0
   fi
