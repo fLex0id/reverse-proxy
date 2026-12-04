@@ -16,6 +16,47 @@ def invoke(script, *args, **env):
 
 
 class FailbackIdle(unittest.TestCase):
+    def test_idle_waits_for_hysteria_traffic_and_requires_fresh_counters(self):
+        script = r'''
+set -uo pipefail
+source "$1"
+STATE=$2
+cf() {
+  case $1 in
+    CLIENT_PROTOCOLS) echo 'wg hy2 hy2o' ;;
+    FAILBACK_IDLE_SECONDS) echo 30 ;;
+    *) printf '%s\n' "${2:-}" ;;
+  esac
+}
+nft() { echo 'packets 0 bytes 0'; }
+client_hy2_python() {
+  [[ $* == 'traffic hy2 hy2o' ]] || return 1
+  cat "$STATE/hy-traffic"
+}
+sample() {
+  printf '%s.00 0.00\n' "$1" >"$STATE/uptime"
+  if failback_idle_sample; then echo ready; else echo busy; fi
+}
+printf '100\n' >"$STATE/hy-traffic"
+sample 100
+printf '200\n' >"$STATE/hy-traffic"
+sample 110
+printf '250\n' >"$STATE/hy-traffic"
+sample 120
+for seconds in 130 140 150; do sample "$seconds"; done
+rm "$STATE/hy-traffic"
+sample 160
+[[ ! -e $STATE/failback-traffic ]]
+'''
+        with tempfile.TemporaryDirectory() as work:
+            temp = Path(work)
+            source = (ROOT / 'src/mod/route.sh').read_text().replace('/proc/uptime', '$STATE/uptime')
+            helper = temp / 'route.sh'
+            helper.write_text(source)
+            result = invoke(script, helper, temp)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.stdout.splitlines(), ['busy'] * 5 + ['ready', 'busy'])
+
     def test_requires_quiet_and_resets_on_traffic_or_sampling_gap(self):
         script = r'''
 source "$1"
