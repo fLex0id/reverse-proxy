@@ -1,0 +1,40 @@
+{
+  "date": "2026-12-04",
+  "candidate": "6974138ad12a178a03d9a19b07df4b2a8f3aff74",
+  "matrix_script_blob": "529f8e0bd5366828e702dffd128bdb9e3a377a48",
+  "versions": {"xray": "26.4.25", "hysteria2": "2.8.2"},
+  "sha256": {
+    "rp-1.2.9-rc.1.tar.gz": "b0026514b7ef4aca98cb122f253401d35ee14a650857b1b01bf16e4e4b52b68e",
+    "rp-legacy-update.sh": "306114d25e37ae691d01bb912748330e656621d5e5f894ea607f235b90361634",
+    "rp-single.sh": "477c29cd656f93b1b08b205eb3848b59dfac2c8cf47133ea84655446b24e0052",
+    "rp.sh": "61fd1633ceb81f5216fd2abf433258054032af0973e33449bc836789cb9ebc26"
+  },
+  "deployment": {
+    "bootstrap": "verified release bundle from the lab mirror",
+    "vps1_migration": "COMMITTED",
+    "vps2_push": "FULL_OK, COMMITTED",
+    "transports": {
+      "reality-xhttp2": "T1-T3 PASS",
+      "reality-xhttp": "T1-T3 PASS",
+      "hy2-wg": "T1-T3 PASS",
+      "hy2o-wg": "T1-T3 PASS"
+    }
+  },
+  "check": "Simultaneous HTTPS by address and name on the original WireGuard profile and two individually authenticated Hysteria2 profiles",
+  "matrix": {
+    "reality-xhttp2": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "reality-xhttp": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "hy2-wg": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"},
+    "hy2o-wg": {"wg": "PASS", "hy2": "PASS", "hy2o": "PASS"}
+  },
+  "revocation": {
+    "active_request_after_revocation": "connection failed",
+    "reconnect": "Hysteria2 authentication error, HTTP status code 404",
+    "revoked_protocol": "hy2",
+    "simultaneous_hy2o_client": "HTTPS remained available",
+    "result": "PASS"
+  },
+  "test_credential_cleanup": "PASS",
+  "starting_auto_policy_restored": "PASS",
+  "scope": "Existing-install laboratory trial. Separate DNS and leak tests, clean installation and stability trials remain outside this result."
+}
