@@ -179,3 +179,37 @@ The inner WireGuard factory MTU is now 1280. `rp migrate` replaces the former
 factory value 1080, preserving other operator values; `rp push` updates the peer.
 Both runtime link MTUs must match their generated files. Values below 1228 cannot
 carry QUIC's minimum UDP datagram over IPv4 and are rejected during rendering.
+
+## Final stability run
+
+Finish clean acceptance and verify the installed artifact against the candidate
+before starting the stability run. Use a clean checkout pinned to that commit
+on the lab controller. Run the sampler as a separate unit so loss of the
+interactive SSH connection leaves it running. The output must be a new private
+directory.
+
+```bash
+git_commit=$(git rev-parse HEAD)
+systemd-run --unit=rp-acceptance-6h --working-directory="$PWD" \
+  /usr/bin/python3 lab/final_soak.py --lab1 hy2-rpm --client hy2-deb \
+  --commit "$git_commit" --hours 6 --output /root/rp-acceptance-6h
+tail -n 2 /root/rp-acceptance-6h/hours.jsonl
+```
+
+After the six-hour result is PASS, start the 72-hour run from the same
+checkout and unchanged installation.
+
+```bash
+systemd-run --unit=rp-acceptance-72h --working-directory="$PWD" \
+  /usr/bin/python3 lab/final_soak.py --lab1 hy2-rpm --client hy2-deb \
+  --commit "$git_commit" --hours 72 --six-hour-evidence /root/rp-acceptance-6h \
+  --output /root/rp-acceptance-72h
+tail -n 2 /root/rp-acceptance-72h/hours.jsonl
+```
+
+If the sampler itself stops, repeat its command with `--resume` and the same
+arguments. Missing probes and hourly samples count as failures. To obtain a
+fresh result after a gap, retain the previous journal and use a new directory.
+The hourly checks include the active transport, T1–T3, available memory and
+disk space, and service restarts. The final receipt records the commit and
+fingerprint of both installations.

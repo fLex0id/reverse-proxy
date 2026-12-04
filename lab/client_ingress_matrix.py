@@ -25,8 +25,9 @@ def remote(host, argv, *, timeout=60, data=None, check=True):
 
 def curl(protocol, url):
     route = (['ip', 'netns', 'exec', 'rp-lab-client'] if protocol == 'wg' else [])
-    proxy = ([] if protocol == 'wg' else ['--socks5-hostname', f'127.0.0.1:{CLIENTS[protocol]}'])
-    return [*route, 'curl', '--noproxy', '', *proxy, '-fsS', '--max-time', '10', '-o', '/dev/null', url]
+    proxy = (['--noproxy', '*'] if protocol == 'wg' else
+             ['--noproxy', '', '--socks5-hostname', f'127.0.0.1:{CLIENTS[protocol]}'])
+    return [*route, 'curl', *proxy, '-fsS', '--max-time', '10', '-o', '/dev/null', url]
 
 
 def probe(host, protocol, url, retries=1):
