@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-04",
+  "candidate": "6974138ad12a178a03d9a19b07df4b2a8f3aff74",
+  "priority": "P0.4",
+  "fault": "VPS-1 Xray stopped with independent systemd recovery",
+  "client_https": "All three client ingress types failed closed for the tested IPv4 and IPv6 destinations",
+  "vps1_wan": {
+    "direct_ipv4_to_test_destination": 0,
+    "direct_ipv6_to_test_destination": 0,
+    "plaintext_udp_dns_queries_for_control_name": 8
+  },
+  "result": "FAIL",
+  "cause": "Hysteria2 inserts the system resolver when its ACL is enabled, even with one catch-all rule",
+  "containment": "Disabled the two Hysteria2 client ingress listeners until the fixed build",
+  "fix": "f542a3a",
+  "recovery": "All three clients recovered after Xray restarted, temporary accounts removed, original auto mode restored"
+}
