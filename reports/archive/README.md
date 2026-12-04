@@ -38,3 +38,5 @@
 - [UPDATE-PUSH-2026-11-27.md](UPDATE-PUSH-2026-11-27.md)
 - [WORK_SUMMARY_RU.md](WORK_SUMMARY_RU.md)
 - [results](results/README.md)
+
+- [Лабораторная приёмка RC1 от 29.11.2026](STATUS-RC1-2026-11-29.md)
