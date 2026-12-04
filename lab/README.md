@@ -121,10 +121,13 @@ below `lab/private` (both ignored, mode 0700).
   redirect DNS through conntrack into a separate inbound with the existing DNS
   policy. Validates nft/Xray first; restores files/services after 180 seconds or
   via an independent 240-second timer. It is not part of the installed candidate.
-- `failover.py --lab1 ALIAS --lab2 ALIAS --client ALIAS --lab1-ip IP --output DIR`:
-  block only LAB-2's packet-up TCP/8443 and measure real client recovery, with
-  an independent timed rule cleanup. Other configured ports require adapting
-  the fixture; this is not a generic firewall-management tool.
+- `failover.py --lab1 ALIAS --vps2-via-rp --client ALIAS --lab1-ip IP --output DIR`:
+  block the chosen LAB-2 transport with independent cleanup and verify real
+  client recovery through a different transport. Use `--transport all --trials 10`
+  for a series with default laboratory ports. Choose one transport and pass
+  `--port` for a changed port. The distribution includes all individual times,
+  the median and the worst observed value. The 120-second guide flags slow
+  recovery for review. `--window` bounds an individual experiment.
 
 A final six-hour soak has NOT started. The acceptance matrix remains NOT_READY.
 Notify the user and wait for their machine cleanup before the final clean install
