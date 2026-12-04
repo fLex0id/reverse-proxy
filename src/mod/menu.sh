@@ -60,7 +60,7 @@ menu_teleport() {
   while :; do
     cls; banner "Teleport" "отдельный административный доступ на TCP/4443"
     mi 1 "Установить кластер"; mi 2 "Пригласить администратора"; mi 3 "Токен VPS-2"; mi 4 "Статус"
-    mi 5 "Заменить сертификат"; mi 6 "Разрешённые адреса"; mi 0 "Назад"; mpick c
+    mi 5 "Заменить сертификат"; mi 6 "Разрешённые адреса"; mi 7 "Удалить кластер"; mi 0 "Назад"; mpick c
     case $c in
       1) (lock; cmd_teleport cluster) ;;
       2) (lock; cmd_teleport admin) ;;
@@ -79,8 +79,9 @@ menu_teleport() {
           ask allowed "IP или сети через запятую" "" '^[0-9A-Fa-f., :/]+$'
         fi
         (lock; cmd_teleport access "$action" "$allowed") ;;
+      7) (lock; cmd_teleport remove) ;;
       0) return ;;
-      *) warn "Введите число от 0 до 6" ;;
+      *) warn "Введите число от 0 до 7" ;;
     esac
     pause
   done

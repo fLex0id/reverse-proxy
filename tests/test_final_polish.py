@@ -160,6 +160,61 @@ teleport_wait_cluster proxy.example 1
             result = invoke('source "$1"; teleport_agent_owned', helper)
             self.assertNotEqual(result.returncode, 0)
 
+    def test_cluster_removal_requires_unmodified_owned_config_and_keeps_recovery_copy(self):
+        if os.geteuid() != 0:
+            self.skipTest("проверка принадлежности файла root требует root")
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for name in ('etc/teleport/rp-certificates/initial', 'etc/firewalld/policies', 'etc/rp',
+                         'var/lib/teleport', 'var/lib/teleport-rp'):
+                (root / name).mkdir(parents=True)
+            (root / 'etc/rp/rp.conf').write_text('rp fixture\n')
+            (root / 'var/lib/teleport/identity').write_text('cluster fixture\n')
+            marker = root / 'var/lib/teleport-rp/role'
+            marker.write_text('cluster\n')
+            marker.chmod(0o600)
+            config = root / 'etc/teleport.yaml'
+            maint = root / 'maintenance.sh'
+            original = (ROOT / 'src/integrations/teleport-maintenance.sh').read_text()
+            for prefix in ('/etc/', '/var/', '/usr/local/'):
+                original = original.replace(prefix, work + prefix)
+            maint.write_text(original)
+            setup = '''
+source "$1"; source "$2"
+cert="$3/etc/teleport/rp-certificates/initial"
+teleport_cluster_config proxy.example node "$cert/fullchain.pem" "$cert/key.pem" >"$3/etc/teleport.yaml"
+chmod 600 "$3/etc/teleport.yaml"
+'''
+            module = ROOT / 'src/integrations/teleport.sh'
+            result = invoke(setup, maint, module, root)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            command = '''
+source "$1"; source "$2"
+CONF="$3/etc/rp/rp.conf"
+need_vps1() { :; }; err() { echo "$*"; }; note() { echo "$*"; }; ok() { echo "$*"; }
+yesno() { test "$ANSWER" = yes; }
+systemctl() { echo "systemctl $*"; return 0; }
+rpm() { echo "rpm $*"; return 0; }
+cmd_teleport remove
+'''
+            policy = root / 'etc/firewalld/policies/teleport-rp.xml'
+            policy.write_text('<policy><service name="external"/></policy>')
+            refusal = invoke(command, maint, module, root, ANSWER='yes')
+            self.assertNotEqual(refusal.returncode, 0, refusal.stdout)
+            self.assertNotIn('systemctl', refusal.stdout)
+            policy.unlink()
+            refused = invoke(command, maint, module, root, ANSWER='no')
+            self.assertEqual(refused.returncode, 0, refused.stderr + refused.stdout)
+            self.assertNotIn('systemctl', refused.stdout)
+            result = invoke(command, maint, module, root, ANSWER='yes')
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            archive, = (root / 'var/lib').glob('teleport-removed.*')
+            self.assertEqual(archive.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((archive / 'teleport/identity').read_text(), 'cluster fixture\n')
+            self.assertTrue((archive / 'teleport.yaml').is_file())
+            self.assertFalse(config.exists())
+            self.assertEqual((root / 'etc/rp/rp.conf').read_text(), 'rp fixture\n')
+
     def test_check_missing_ss_is_irrelevant_without_teleport(self):
         result = invoke(r'''
 source "$1"

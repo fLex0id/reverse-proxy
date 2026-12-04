@@ -14,6 +14,8 @@
   already stopped because its certificate expired.
 - Provide Teleport menus on both roles, allowlist management on VPS-1, and
   explicit agent enrollment, disable, reconnect and managed removal on VPS-2.
+- Remove a managed Teleport cluster only after checking ownership, retaining
+  its identity, configuration and certificates in a private recovery directory.
 - Add an experimental opt-in quiet route mode for an already confirmed
   primary transport. Keep full polling in manual and failback scenarios.
 - Add idle-aware priority return using a counter of inner client IP packets and

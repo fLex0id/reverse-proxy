@@ -240,6 +240,11 @@ cmd_teleport() (
       return ;;
     cluster) need_vps1 ;;
     agent|disconnect|remove)
+      if [[ $role == remove && -n ${CONF:-} ]]; then
+        need_vps1
+        teleport_cluster_remove
+        return
+      fi
       [[ -s /etc/rp/rp2.conf ]] || { err "Сначала установите роль VPS-2."; return 1; }
       exec 8>/run/rp-vps2-mutation.lock || return 1
       flock -w 5 8 || { err "Другая операция VPS-2 уже выполняется."; return 1; }
@@ -300,7 +305,7 @@ cmd_teleport() (
     [[ ${cluster_version%%.*} == "${version%%.*}" ]] && teleport_version_allowed "$version" "$cluster_version" ||
       { err "Кластер $cluster_version должен быть обновлён до $version перед установкой агента."; return 1; }
     [[ -t 0 ]] || { err "Введите токен агента в интерактивном терминале."; return 1; }
-    IFS= read -rs -p 'Одноразовый токен агента: ' token </dev/tty || return 1
+    IFS= read -rs -p 'Токен подключения агента: ' token </dev/tty || return 1
     printf '\n'
     [[ $token =~ ^[a-zA-Z0-9_-]{16,256}$ ]] || { err "Неверный формат токена."; return 1; }
     teleport_agent_config "$proxy" "$node" >"$dir/config" || return 1

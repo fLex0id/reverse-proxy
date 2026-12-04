@@ -254,6 +254,103 @@ teleport_access() (
   ok "Список доступа Teleport обновлён."
 )
 
+teleport_cluster_owned() {
+  local marker=/var/lib/teleport-rp/role
+  local -a fields=()
+  [[ -f $marker && ! -L $marker && $(stat -c '%u:%a' "$marker") == 0:600 && $(<"$marker") == cluster &&
+     -f /etc/teleport.yaml && ! -L /etc/teleport.yaml && $(stat -c '%u:%a' /etc/teleport.yaml) == 0:600 ]] || return 1
+  mapfile -t fields < <(teleport_config_fields cluster 2>/dev/null)
+  ((${#fields[@]} == 4)) || return 1
+  local proxy=${fields[0]%:4443} cert_dir=${fields[1]%/*}
+  teleport_domain_ok "$proxy" && [[ ${fields[0]} == "$proxy:4443" ]] || return 1
+  [[ $cert_dir =~ ^/etc/teleport/rp-certificates/(initial|set\.[a-zA-Z0-9]+)$ &&
+     ${fields[1]} == "$cert_dir/fullchain.pem" && ${fields[2]} == "$cert_dir/key.pem" ]] || return 1
+  teleport_cluster_config "$proxy" "${fields[3]}" "${fields[1]}" "${fields[2]}" |
+    python3 -I -c 'import json,sys
+with open("/etc/teleport.yaml", encoding="utf-8") as installed:
+    sys.exit(json.load(installed) != json.load(sys.stdin))'
+}
+
+teleport_cluster_policy_owned() {
+  local policy=/etc/firewalld/policies/teleport-rp.xml
+  [[ -e $policy || -L $policy ]] || return 0
+  [[ -f $policy && ! -L $policy && $(stat -c '%u' "$policy") == 0 ]] || return 1
+  python3 -I - "$policy" <<'TP_POLICY'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+children = {child.tag: child for child in root}
+assert root.tag == 'policy' and root.get('target', 'CONTINUE') == 'CONTINUE'
+assert len(root) == 3 and set(children) == {'ingress-zone', 'egress-zone', 'port'}
+assert set(children['ingress-zone'].attrib) == {'name'} and children['ingress-zone'].get('name')
+assert children['egress-zone'].attrib == {'name': 'HOST'}
+assert children['port'].attrib == {'port': '4443', 'protocol': 'tcp'}
+assert not any(len(child) for child in root)
+TP_POLICY
+}
+
+teleport_cluster_remove() (
+  teleport_cluster_owned && teleport_cluster_policy_owned || {
+    err "Конфигурация кластера или файрвола отличается от установки rp. Удаление отменено."
+    return 1
+  }
+  local policy=/etc/firewalld/policies/teleport-rp.xml
+  local cert_timer=/etc/systemd/system/teleport-rp-cert-check.timer
+  local cert_unit=/etc/systemd/system/teleport-rp-cert-check.service
+  local cert_check=/usr/local/libexec/teleport-rp-cert-check
+  local acl=/etc/teleport/rp-acl.nft
+  local acl_unit=/etc/systemd/system/teleport-rp-acl.service
+  local dropin=/etc/systemd/system/teleport.service.d/90-rp-acl.conf
+  local archive path rc
+  for path in /var/lib/teleport /var/lib/teleport-rp /etc/teleport /etc/teleport/rp-certificates \
+      "$cert_timer" "$cert_unit" "$cert_check" "$acl" "$acl_unit" "$dropin"; do
+    [[ ! -L $path ]] || { err "В установке найдена внешняя ссылка. Удаление отменено."; return 1; }
+  done
+  if [[ -e $acl || -e $acl_unit || -e $dropin ]]; then
+    [[ -f $acl && -f $acl_unit && -f $dropin ]] &&
+      grep -Fxq 'Description=Teleport TCP/4443 source addresses' "$acl_unit" &&
+      grep -Fxq 'BindsTo=teleport-rp-acl.service' "$dropin" || return 1
+  fi
+  if [[ -e $cert_timer || -e $cert_unit || -e $cert_check ]]; then
+    [[ -f $cert_timer && -f $cert_unit && -f $cert_check ]] &&
+      grep -Fxq 'Description=Daily check of the Teleport proxy certificate' "$cert_timer" &&
+      grep -Fxq 'ExecStart=/usr/local/libexec/teleport-rp-cert-check' "$cert_unit" &&
+      grep -Fxq 'teleport_cert_warning' "$cert_check" || return 1
+  fi
+  yesno "Остановить кластер и удалить пакет Teleport? Ключи и база будут сохранены в закрытом каталоге." n || return 0
+  archive=$(mktemp -d /var/lib/teleport-removed.XXXXXXXX) || return 1
+  note "Архив кластера: $archive"
+  systemctl disable --now teleport.service || return 1
+  if [[ -f $cert_timer ]]; then
+    systemctl disable --now teleport-rp-cert-check.timer &&
+      systemctl stop teleport-rp-cert-check.service || return 1
+  fi
+  if [[ -f $acl_unit ]]; then systemctl stop teleport-rp-acl.service || return 1; fi
+  if [[ -f $policy ]]; then
+    install -m 600 "$policy" "$archive/firewalld.xml" || return 1
+    if systemctl is-active --quiet firewalld; then
+      rc=0
+      firewall-cmd --policy=teleport-rp --query-port=4443/tcp >/dev/null || rc=$?
+      case $rc in
+        0) firewall-cmd --policy=teleport-rp --remove-port=4443/tcp >/dev/null || return 1 ;;
+        1) : ;;
+        *) return 1 ;;
+      esac
+      firewall-cmd --permanent --delete-policy=teleport-rp >/dev/null || return 1
+    else
+      firewall-offline-cmd --delete-policy=teleport-rp >/dev/null || return 1
+    fi
+  fi
+  if rpm -q teleport >/dev/null 2>&1; then rpm -e teleport || return 1; fi
+  for path in "$cert_timer" "$cert_unit" "$cert_check" "$acl" "$acl_unit" "$dropin" \
+      /etc/teleport/rp-certificates /etc/teleport.yaml /var/lib/teleport /var/lib/teleport-rp; do
+    if [[ -e $path ]]; then mv -T -- "$path" "$archive/${path##*/}" || return 1; fi
+  done
+  systemctl daemon-reload || return 1
+  ok "Кластер удалён. Службы и настройки rp сохранены."
+)
+
 teleport_rotate_cert() (
   local cert=$1 key=$2 dir backup candidate proxy expected served
   local -a fields=()
