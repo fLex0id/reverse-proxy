@@ -30,5 +30,23 @@
     "wireguard_client_https": "PASS",
     "teleport_during_rp_removal": "PASS",
     "published_release_installation": "NOT_TESTED"
+  },
+  "repeat_after_teleport_service_cleanup_fix": {
+    "commit": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "bundle_sha256": "31fb0f40c86290a0bb7c6568d7fe74e576f6308154a7a112a84d1b2397beae1e",
+    "remove_both_roles_with_teleport_available": "PASS",
+    "checksum_verified_lab_mirror_bootstrap": "PASS",
+    "clean_vps1": "PASS",
+    "clean_vps2_standalone_block": "PASS",
+    "t1_t3": {
+      "reality-xhttp2": "PASS",
+      "reality-xhttp": "PASS",
+      "hy2-wg": "PASS",
+      "hy2o-wg": "PASS"
+    },
+    "new_default_failback": "idle",
+    "ssh22_confirmation_through_rp": "PASS after the management tunnel became available",
+    "wireguard_client_https": "PASS",
+    "published_release_installation": "NOT_TESTED"
   }
 }
