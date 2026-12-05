@@ -169,5 +169,25 @@
     "configured_seconds": 120,
     "successful_busy_https_probes": 36,
     "return_seconds": 149.25
+  },
+  "failed_idle_failback": {
+    "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "initial_fixture_result": "FAIL: its 410-second observation window removed the packet block while the T2 retries were still running",
+    "retry_fixture_result": "FAIL after watcher restoration: the local awk check failed and the fixture removed the temporary rule",
+    "watcher_observation": {
+      "result": "PASS",
+      "preferred_transport": "reality-xhttp2",
+      "restored_transport": "reality-xhttp",
+      "probe_started": "2026-12-05T14:58:48+03:00",
+      "reserve_restored": "2026-12-05T15:04:17+03:00",
+      "probe_start_to_reserve_restoration_seconds": 329,
+      "packet_block_still_present_at_watcher_restoration": true
+    },
+    "readback_with_same_packet_block_reapplied": {
+      "direct_packet_up_tcp": "PASS blocked with positive nftables counter",
+      "restored_stream_up_service_ssh": "PASS",
+      "restored_stream_up_client_https": "PASS"
+    },
+    "final": "PASS packet-up restored with auto and idle, temporary firewall removed"
   }
 }
