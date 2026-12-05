@@ -1,0 +1,103 @@
+{
+  "result": "PASS",
+  "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+  "hours": 3,
+  "start_utc": "2026-12-05T12:12:10+00:00",
+  "final_checkpoint_utc": "2026-12-05T15:12:11+00:00",
+  "client_https_probes": 360,
+  "failed_client_probes": 0,
+  "planned_hours_before_owner_revision": 6,
+  "boundary_probe": "The successful probe scheduled at hour three appears in the final checkpoint and lies outside the 360 probes scheduled in the three-hour window.",
+  "source_log_sha256": {
+    "starting": "56a3c18ea1b01ee365ebdd53baac9a5f599295b9d42e387a22503b2fc53d6b33",
+    "hours": "136ebb99c7fa9ee2a75abe942996e37d1b07f823ea3910bdf1255474b4fd7355",
+    "probes": "c8b9c65b4ba594004e9d746ad85c3eb1585e6eb3b614b7242e983e4c5c93d9a8"
+  },
+  "checkpoints": [
+    {
+      "hour": 0,
+      "utc": "2026-12-05T12:12:10+00:00",
+      "result": "PASS",
+      "transport": "reality-xhttp2",
+      "T1_T3": {
+        "T1": "PASS",
+        "T2": "PASS",
+        "T3": "PASS"
+      },
+      "code_matches": true,
+      "services_unchanged": true,
+      "vps1": {
+        "available_memory_kib": 1161396,
+        "available_disk_kib": 9592568
+      },
+      "vps2": {
+        "available_memory_kib": 1313344,
+        "available_disk_kib": 9701236
+      }
+    },
+    {
+      "hour": 1,
+      "utc": "2026-12-05T13:12:10+00:00",
+      "result": "PASS",
+      "transport": "reality-xhttp2",
+      "T1_T3": {
+        "T1": "PASS",
+        "T2": "PASS",
+        "T3": "PASS"
+      },
+      "code_matches": true,
+      "services_unchanged": true,
+      "vps1": {
+        "available_memory_kib": 1157440,
+        "available_disk_kib": 9608224
+      },
+      "vps2": {
+        "available_memory_kib": 1305588,
+        "available_disk_kib": 9691756
+      }
+    },
+    {
+      "hour": 2,
+      "utc": "2026-12-05T14:12:10+00:00",
+      "result": "PASS",
+      "transport": "reality-xhttp2",
+      "T1_T3": {
+        "T1": "PASS",
+        "T2": "PASS",
+        "T3": "PASS"
+      },
+      "code_matches": true,
+      "services_unchanged": true,
+      "vps1": {
+        "available_memory_kib": 1157648,
+        "available_disk_kib": 9607768
+      },
+      "vps2": {
+        "available_memory_kib": 1302672,
+        "available_disk_kib": 9693440
+      }
+    },
+    {
+      "hour": 3,
+      "utc": "2026-12-05T15:12:11+00:00",
+      "result": "PASS",
+      "transport": "reality-xhttp2",
+      "T1_T3": {
+        "T1": "PASS",
+        "T2": "PASS",
+        "T3": "PASS"
+      },
+      "code_matches": true,
+      "services_unchanged": true,
+      "vps1": {
+        "available_memory_kib": 1145072,
+        "available_disk_kib": 9606292
+      },
+      "vps2": {
+        "available_memory_kib": 1304712,
+        "available_disk_kib": 9683516
+      }
+    }
+  ],
+  "next_stage": "NOT_TESTED: 72-hour test awaits explicit owner authorization"
+}

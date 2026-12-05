@@ -1,5 +1,27 @@
 #!/usr/bin/env bash
-wait_exit_once() { local ip; ip=$(sx -m 6 https://api.ipify.org 2>/dev/null) && [[ -n $ip ]] && { [[ -z $(cf VPS2_IPH) || $(ip_hash "$ip") == "$(cf VPS2_IPH)" ]]; }; }
+egress_same_endpoint() {
+  local endpoint reference actual result
+  # Different resolvers can select different IPs for the same service. Compare
+  # the same TLS endpoint on both paths without changing the saved fingerprint.
+  result=$(RP_READ_RETRIES=1 vps2_read 'set -uo pipefail
+    address=$(getent ahostsv4 api.ipify.org | awk '\''NR==1 {ip=$1} END {print ip}'\'') || exit 1
+    python3 -I -c '\''import ipaddress,sys; sys.exit(not ipaddress.IPv4Address(sys.argv[1]).is_global)'\'' "$address" || exit 1
+    public_ip=$(curl -4fsS --noproxy "*" -m 6 --resolve "api.ipify.org:443:$address" https://api.ipify.org) || exit 1
+    printf "%s %s\n" "$address" "$public_ip"') || return 1
+  read -r endpoint reference <<<"$result"
+  [[ $endpoint =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $reference =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
+  actual=$(sx -m 6 --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return 1
+  [[ $actual == "$reference" ]] || return 1
+  printf '%s\n' "$reference"
+}
+
+wait_exit_once() {
+  local ip known
+  ip=$(sx -m 6 https://api.ipify.org 2>/dev/null) && [[ -n $ip ]] || return 1
+  known=$(cf VPS2_IPH)
+  [[ -z $known || $(ip_hash "$ip") == "$known" ]] && return 0
+  ip=$(egress_same_endpoint 2>/dev/null) && [[ $(ip_hash "$ip") == "$known" ]]
+}
 wait_exit() { local t=0; while ((t < 90)); do wait_exit_once && return 0; sleep 3; t=$((t + 3)); done; return 1; }
 failclosed_static() {
   local rules
@@ -118,14 +140,22 @@ cmd_diag_report() {
     err "Использование: rp diag [--fix]"
     return 2
   fi
-  local rc=0 response active results name result t1 t2 t3 reason
+  local rc=0 response parsed active results name result t1 t2 t3 reason policy last when notice
   local -A observed=()
   local -a errors=()
   cmd_diag "$@" >/dev/null 2>&1 || rc=$?
   response=$(vps2_read '/usr/local/bin/rp mode status' 2>/dev/null) || response=
-  response=$(remote_mode_parse "$response") || response='unknown не подтверждён'
-  active=${response#* }
+  parsed=$(remote_mode_parse "$response") || parsed='unknown не подтверждён'
+  active=${parsed#* }
   printf 'rp %s\nАктивный транспорт: %s\n' "$SELF_VERSION" "$active"
+  policy=$(sed -n 's/^failback=//p' <<<"$response" | head -1)
+  case $policy in idle|active|passive) ;; *) policy=неизвестен ;; esac
+  last=$(sed -n 's/^failback_last=//p' <<<"$response" | head -1)
+  when='нет данных'
+  if [[ $last =~ ^[0-9]{1,12}$ ]]; then
+    when=$(date -u -d "@$last" '+%F %T UTC' 2>/dev/null) || when='нет данных'
+  fi
+  printf 'Возврат на приоритетный транспорт: %s\nПоследняя попытка: %s\n' "$policy" "$when"
   results=$(tr_results 2>/dev/null) || results=
   while IFS='=' read -r name result; do
     case $name in reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg) ;; *) continue ;; esac
@@ -146,6 +176,8 @@ cmd_diag_report() {
     [[ -z $reason ]] || errors+=("$name — $reason")
   done
   if ((rc != 0)); then errors+=('Текущая проверка выхода или DNS не прошла.'); fi
+  notice=$(teleport_cert_warning)
+  if [[ -n $notice ]]; then errors+=("$notice"); fi
   if (("${#errors[@]}" == 0)); then errors+=('Нет сохранённых ошибок.'); fi
   printf '%s\n' 'Последние ошибки:'
   printf '  %s\n' "${errors[@]}"
@@ -234,6 +266,10 @@ cmd_test() {
   ip=$(sx -m 12 https://api.ipify.org 2>/dev/null || true)
   want=$(vps2_read 'curl -4 -fsS -m 8 https://api.ipify.org' 2>/dev/null | tr -d '[:space:]' || true)
   known=$(cf VPS2_IPH)
+  if [[ -n $ip && -n $want && $ip != "$want" ]]; then
+    local pinned
+    if pinned=$(egress_same_endpoint 2>/dev/null); then ip=$pinned; want=$pinned; fi
+  fi
   if [[ $want =~ ^[0-9.]+$ && -n $ip && $ip == "$want" ]]; then
     [[ -z $known ]] && conf_set VPS2_IPH "$(ip_hash "$want")"
     if [[ -n $known && $(ip_hash "$want") != "$known" ]]; then
@@ -335,7 +371,10 @@ cmd_status() {
   fi
   kv "Клиентов WG" "$(client_names | wc -l)"; kv "Выход VPS-2" "$([[ -n $(cf VPS2_IPH) ]] && echo "проверен (адрес не хранится)" || echo "ещё не проверялся: rp test")"; card_end
 }
-cmd_logs() { journalctl -u rp-xray -u rp-hy2 -u rp-hy2o -u rp-net -u wg-quick@wg0 -u wg-quick@wg-exit -n "${1:-80}" --no-pager; }
+cmd_logs() {
+  journalctl --namespace=rp -u rp-xray -u rp-hy2 -u rp-hy2o -n "${1:-80}" --no-pager
+  journalctl -u rp-net -u wg-quick@wg0 -u wg-quick@wg-exit -n "${1:-80}" --no-pager
+}
 cmd_restart() {
   need_vps1
   local rc=0
@@ -364,12 +403,20 @@ cmd_uninstall() {
   elif [[ -d $STATE/serve ]]; then
     link_close '' || return 1
   fi
+  client_hy2_uninstall || { err "Не удалось удалить клиентские службы Hysteria2. Повторите rp uninstall."; return 1; }
   local u; for u in rp-migration-recover.timer rp-migration-recover.service rp-ru.timer rp-route-sync.timer rp-serve rp-xray rp-hy2 rp-hy2o rp-echo rp-ru.service rp-route-sync.service rp-net wg-quick@wg0 wg-quick@wg-exit; do
     systemctl disable --now "$u" >/dev/null 2>&1 || true
   done
   nft delete table inet rp_guard 2>/dev/null; nft delete table ip rp_tp 2>/dev/null; nft delete table ip6 rp_block6 2>/dev/null
   while ip rule del fwmark 1 lookup 100 2>/dev/null; do :; done; while ip rule del fwmark 255 lookup 200 2>/dev/null; do :; done
   while ip -4 rule del from 10.77.0.1/32 lookup 200 priority 101 2>/dev/null; do :; done
+  if [[ -f $ETC/owned-prohibit-route ]]; then
+    if ip -4 route show table 200 proto 99 2>/dev/null | grep -Eq '^prohibit default (.* )?metric 1000( |$)'; then
+      ip -4 route del prohibit default table 200 metric 1000 proto 99 || return 1
+    fi
+    rm -f -- "$ETC/owned-prohibit-route" || return 1
+  fi
+  fw_remove_owned_trust || { err "Не удалось удалить привязки firewalld rp. Повторите rp uninstall."; return 1; }
   fw_close "$(cf WG_PORT)/udp"; fw_close "$(cf HY2_PORT)/udp"; fw_close "$(cf HY2O_PORT)/udp"; fw_close "$(cf RXH_PORT)/tcp"; fw_close "$(cf RXH2_PORT)/tcp"; fw_close "$(cf RTCP_PORT)/tcp"
   # Remove only files generated by rp, preserving unrelated units and drop-ins.
   for u in rp-xray.service rp-hy2.service rp-hy2o.service rp-echo.service rp-ru.service \
@@ -378,10 +425,19 @@ cmd_uninstall() {
     rm -f "/etc/systemd/system/$u"
   done
   rm -f /etc/wireguard/wg0.conf /etc/wireguard/wg-exit.conf /etc/sysctl.d/99-rp.conf
+  rm -f /etc/systemd/journald@rp.conf.d/90-rp-retention.conf
   rm -f /etc/systemd/system/wg-quick@wg0.service.d/rp.conf
   rmdir /etc/systemd/system/wg-quick@wg0.service.d 2>/dev/null || true
   if [[ -n ${RP_ENTRY_SOURCE:-} ]]; then rp_restore_single || return 1; fi
   rm -rf "$LIB" "$STATE"
-  if yesno "Удалить и настройки с секретами ($ETC)?" n; then rm -rf "$ETC" /root/rp-clients /root/rp-block; fi
-  systemctl daemon-reload; ok "Удалено. Бинарники xray/hysteria оставлены в /usr/local/bin"
+  if yesno "Удалить и настройки с секретами ($ETC)?" n; then
+    rm -rf "$ETC" /root/rp-clients /root/rp-block
+    if [[ ! -L /etc/rp-hy2-client && -f /etc/rp-hy2-client/.rp-owned ]]; then rm -rf -- /etc/rp-hy2-client; fi
+  fi
+  systemctl daemon-reload
+  ok "Удалено. Сохранены /usr/local/bin/{rp,xray,hysteria}, /var/log/rp.log и журнал rp."
+  note 'Для удаления файлов выполните от root:'
+  printf '%s\n' 'rm -f /usr/local/bin/{rp,xray,hysteria} /var/log/rp.log' \
+    'systemctl stop systemd-journald@rp.service' \
+    'rm -rf -- "/var/log/journal/$(cat /etc/machine-id).rp" "/run/log/journal/$(cat /etc/machine-id).rp"'
 }

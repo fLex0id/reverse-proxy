@@ -182,6 +182,12 @@ rp_main() {
   # VPS-1 was deleted and its management key was regenerated.  A stale manual
   # transport on VPS-2 otherwise pins the wrong newly installed bridge.
   local old_ssh_pub="" new_ssh_pub="" rp_new_identity=0
+  # BEGIN VPS2 IDLE DEFAULT
+  if [[ ! -e /etc/rp/rp2.conf && ! -e /var/lib/rp/failback-policy ]]; then
+    /usr/bin/printf '%s\n' idle > /var/lib/rp/failback-policy || rp_fail "Не удалось задать режим возврата"
+  fi
+  rm -f /var/lib/rp/failback-idle
+  # END VPS2 IDLE DEFAULT
   old_ssh_pub=$(grep '^SSH_PUB=' /etc/rp/rp2.conf 2>/dev/null || true)
   new_ssh_pub=$(tar -xOzf "$tmp/b.tgz" etc/rp/rp2.conf 2>/dev/null | grep '^SSH_PUB=' | head -1 || true)
   if [[ -n $old_ssh_pub && -n $new_ssh_pub && $old_ssh_pub != "$new_ssh_pub" ]]; then

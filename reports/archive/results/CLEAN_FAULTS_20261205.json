@@ -1,0 +1,41 @@
+{
+  "candidate": "0471eac",
+  "reboots": {
+    "vps1": {"result": "PASS", "failed_client_probes": 14, "first_failed_to_first_success_seconds": 54},
+    "vps2": {"result": "PASS", "failed_client_probes": 11, "first_failed_to_first_success_seconds": 24}
+  },
+  "enospc": {
+    "result": "PASS",
+    "scope": "real ENOSPC in a separate transaction tmpfs",
+    "rollback": "ROLLED_BACK, previous config byte-identical, watcher and useful transfer healthy"
+  },
+  "github_unavailable": {"result": "PASS", "detail": "update failed explicitly; installed binary, configuration and client list unchanged"},
+  "doh_unavailable": {
+    "result": "PASS",
+    "detail": "verified block of all configured DoH addresses; client DNS failed closed, no plaintext marker on either uplink, DNS recovered",
+    "vps1_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+    "vps2_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea"
+  },
+  "clock_skew": {"result": "PASS", "vps2_offset_seconds": 300, "detail": "manual pin preserved, clock restored by timer, client HTTPS restored"},
+  "repeat": {
+    "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "reboots": {
+      "vps1": {"result": "PASS", "failed_client_probes": 19, "first_failed_to_first_success_seconds": 54},
+      "vps2": {"result": "PASS", "failed_client_probes": 11, "first_failed_to_first_success_seconds": 24}
+    },
+    "enospc": {
+      "result": "PASS",
+      "scope": "real ENOSPC in a separate transaction tmpfs",
+      "rollback": "ROLLED_BACK, previous config byte-identical, watcher and useful transfer healthy"
+    },
+    "github_unavailable": {"result": "PASS", "detail": "update failed explicitly; installed binary, configuration and client list unchanged"},
+    "doh_unavailable": {
+      "result": "PASS",
+      "detail": "verified block of all configured DoH addresses; client DNS failed closed, no plaintext marker on either uplink, DNS recovered",
+      "vps1_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+      "vps2_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea"
+    },
+    "clock_skew": {"result": "PASS", "vps2_offset_seconds": 300, "detail": "manual pin preserved, clock restored by timer, client HTTPS restored"},
+    "pre_soak": "PASS auto with packet-up and idle, TCP/22 restriction confirmed, no unconfirmed transaction or temporary fault table, independent Teleport active"
+  }
+}

@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.2.9-rc.1 (candidate, NOT_READY)
+
+- Add optional Hysteria2 client ingress on VPS-1, with separate listeners,
+  certificate-pinned profiles, QR export, per-client revocation, the existing
+  split routes and DNS policy, and private-address filtering at both ends.
+- Keep Hysteria2 client DNS inside Xray by using its sole SOCKS outbound
+  without the catch-all ACL that enables system name resolution.
+- Allow removal of a client when its disabled listener has no live sessions.
+- Generate the client Hysteria2 service credentials before validating the
+  Russian routing lists on a clean installation.
+- Confirm foreign egress against one TLS endpoint when DNS selects different
+  backends for the two checks, preserving the saved egress fingerprint.
+- Keep diagnostic SOCKS requests on the tunnel even when the administrator's
+  shell has proxy overrides or a personal curl configuration.
+- Report an unavailable reverse SSH path without an internal Bash warning.
+- Read push test results through the retrying SSH path before applying the
+  same strict confirmation checks.
+- Keep Xray's reverse SSH and health checks compatible with both freedom rule
+  formats. Keep the existing core pins and block newer versions from the
+  operator upgrade path until their two-server acceptance is complete.
+- Add a passive inter-server capture and comparison tool with exclusive
+  private output, transport port selection and SNI hidden by default.
+- Permit verified certificate rotation when an installed Teleport proxy is
+  already stopped because its certificate expired.
+- Provide Teleport menus on both roles, allowlist management on VPS-1, and
+  explicit agent enrollment, disable, reconnect and managed removal on VPS-2.
+- Remove a managed Teleport cluster only after checking ownership, retaining
+  its identity, configuration and certificates in a private recovery directory.
+- Keep an explicitly registered agent address in the Teleport source allowlist
+  when the operator changes the web login addresses.
+- Document the one-hour lifetime and possible reuse of Teleport enrollment tokens.
+- Remove the exact unowned stock Teleport service unit left behind by the
+  signed RPM when removing an rp-managed cluster or agent.
+- Add an experimental opt-in quiet route mode for an already confirmed
+  primary transport. Keep full polling in manual and failback scenarios.
+- Add idle-aware priority return using a counter of inner client IP packets and
+  the existing management connection. Keep manual selection and existing
+  failback settings. An idle retry window starts only when a higher-priority
+  candidate has cleared its existing quarantine.
+- Add Teleport certificate status, expiry checks and tested certificate
+  replacement with rollback. Add optional TCP/4443 source restrictions,
+  require local MFA and protect agents from accidental package upgrades.
+- Remove only recorded rp-owned firewall interface bindings and the marked
+  prohibit route on uninstall. Keep the binaries and logs with cleanup
+  instructions.
+- Disable Xray traffic logs, use rp-scoped journal retention for transport
+  services, and add backup, checksum and field verification instructions.
+
 ## 1.2.9-lab.30 (laboratory, NOT_READY)
 
 - Share the existing VPS-2 mutation lock during Teleport agent installation

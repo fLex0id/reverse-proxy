@@ -37,11 +37,16 @@ ssh_args() { # confirm the currently active transport before opening the managem
 }
 cmd_ssh() {
   need_vps1; local -a a=(); mapfile -t a < <(ssh_args)
-  [[ ${a[-1]:-} == root@* ]] || die "SSH к VPS-2 сейчас недоступен (rp diag; проверьте active на VPS-2)"
+  ((${#a[@]})) && [[ ${a[-1]} == root@* ]] || die "SSH к VPS-2 сейчас недоступен (rp diag; проверьте active на VPS-2)"
   [[ -f $ETC/ssh/known_hosts ]] || note "Первое подключение: сверьте отпечаток с тем, что показал блок на VPS-2"
   exec ssh "${a[@]}" "$@"
 }
-vps2_run() { local -a a=(); mapfile -t a < <(ssh_args); [[ ${a[-1]:-} == root@* ]] || return 1; ssh -o BatchMode=yes "${a[@]}" "$@"; }
+vps2_run() {
+  local -a a=()
+  mapfile -t a < <(ssh_args)
+  ((${#a[@]})) && [[ ${a[-1]} == root@* ]] || return 1
+  ssh -o BatchMode=yes "${a[@]}" "$@"
+}
 # Prefer the last CONFIRMED VPS-2 transport, not a stale WG handshake.
 # Fall back to the alternate path on a switch without printing transient SSH errors.
 control_paths() {

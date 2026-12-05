@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UninstallOwnership(unittest.TestCase):
-    def check_role(self, role, pending_link=False, close_failure=False):
+    def check_role(self, role, pending_link=False, close_failure=False, owned_network=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             source = SINGLE.read_text()
@@ -32,6 +32,9 @@ class UninstallOwnership(unittest.TestCase):
             own_dropin.write_text('rp network dependency\n')
             for path in ['etc/rp', 'var/lib/rp', 'usr/local/lib/rp', 'root/.ssh']:
                 (root / path).mkdir(parents=True)
+            if owned_network:
+                (root / 'etc/rp/owned-firewalld-permanent-wg0').touch()
+                (root / 'etc/rp/owned-prohibit-route').touch()
             if pending_link:
                 (root / 'var/lib/rp/link.firewall').write_text('19444/tcp\n')
                 (root / 'var/lib/rp/serve').mkdir()
@@ -44,14 +47,27 @@ class UninstallOwnership(unittest.TestCase):
             script = '''
 set -uo pipefail
 systemctl() { echo "systemctl $*" >>"$CALLS"; [[ $1 != is-active ]]; }
-nft() { :; }; ip() { return 1; }; tr_stop_all() { :; }
+nft() { :; }; tr_stop_all() { :; }
+ip() {
+  echo "ip $*" >>"$CALLS"
+  case "$*" in
+    '-4 route show table 200 proto 99') echo 'prohibit default proto 99 metric 1000' ;;
+    '-4 route del prohibit default table 200 metric 1000 proto 99') return 0 ;;
+    *) return 1 ;;
+  esac
+}
 need_vps1() { :; }; yesno() { return 0; }; fw_close() { echo "fw_close $*" >>"$CALLS"; }
 cf() { if [[ $1 == LINK_PORT ]]; then echo 8444; else echo 12345; fi; }
-say() { :; }; ok() { :; }; err() { echo "$*"; }
+say() { :; }; ok() { :; }; note() { :; }; err() { echo "$*"; }
+fw_kind() { echo firewalld; }
 firewall-cmd() { echo "firewall-cmd $*" >>"$CALLS"; [[ $CLOSE_FAILURE != 1 ]]; }
 '''
             if role == 1:
                 script += 'link_close() {' + source.split('link_close() {', 1)[1].split('\n}\n', 1)[0] + '\n}\n'
+                script += 'fw_remove_owned_trust() {' + source.split('fw_remove_owned_trust() {', 1)[1].split('\n}\n', 1)[0] + '\n}\n'
+                client_cleanup = source.split('client_hy2_uninstall() (', 1)[1].split('\n)\n', 1)[0]
+                client_cleanup = re.sub(r'/(etc|usr|var|root)/', str(root) + r'/\1/', client_cleanup)
+                script += 'client_hy2_uninstall() (' + client_cleanup + '\n)\n'
             script += name + '() {\n' + body + '\n}\n' + name + '\n'
             result = subprocess.run(['bash', '-c', script], input='y\n', text=True,
                                     capture_output=True, env=dict(os.environ,
@@ -70,6 +86,10 @@ firewall-cmd() { echo "firewall-cmd $*" >>"$CALLS"; [[ $CLOSE_FAILURE != 1 ]]; }
             if role == 1:
                 self.assertFalse(own_dropin.exists(), 'owned network dependency remains')
                 self.assertNotIn('fw_close 8444/tcp', log.read_text())
+                self.assertNotIn('--remove-interface=wg-exit', log.read_text())
+                self.assertEqual('--remove-interface=wg0' in log.read_text(), owned_network)
+                self.assertEqual('route del prohibit default table 200 metric 1000 proto 99' in log.read_text(),
+                                 owned_network)
                 if pending_link:
                     self.assertIn('firewall-cmd --remove-port=19444/tcp', log.read_text())
             else:
@@ -89,6 +109,9 @@ firewall-cmd() { echo "firewall-cmd $*" >>"$CALLS"; [[ $CLOSE_FAILURE != 1 ]]; }
 
     def test_failed_link_cleanup_keeps_state_for_retry(self):
         self.check_role(1, pending_link=True, close_failure=True)
+
+    def test_only_recorded_network_artifacts_are_removed(self):
+        self.check_role(1, owned_network=True)
 
 
 if __name__ == '__main__':

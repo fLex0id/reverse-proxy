@@ -29,6 +29,23 @@ EOS
 @VPS2:watch@
 EOS
   chmod 755 "$d/usr/local/lib/rp/watch.sh" "$d/usr/local/bin/rp"
+  {
+    printf '%s\n' '#!/usr/bin/env bash' 'set -uo pipefail' 'STATE=/var/lib/rp' 'declare -A CFG=()' \
+      'ASCII_MODE=0; [[ ${RP_ASCII:-0} != 1 ]] || ASCII_MODE=1' \
+      'R="" B="" C_OK="" C_ERR="" C_WARN="" C_DIM="" C_ACC=""; ASSUME_YES=${ASSUME_YES:-0}'
+    declare -f rp_transliterate ui_printf ok note warn err die run ask yesno cf fetch need_root os_check
+    declare -f teleport_config_fields teleport_ping_version teleport_version_allowed teleport_status \
+      teleport_domain_ok teleport_existing_guard teleport_time_check teleport_check_ports \
+      teleport_install_package teleport_agent_config teleport_agent_owned teleport_remove_generated_service \
+      teleport_agent_control cmd_teleport
+    printf '%s\n' 'need_root' 'case ${1:-status} in' '  status)' \
+      '    teleport_agent_owned 2>/dev/null || die "Агент Teleport не установлен через rp."' \
+      '    teleport_status agent ;;' '  agent|disconnect|remove) cmd_teleport "$1" ;;' \
+      '  *) err "rp teleport status|agent|disconnect|remove"; exit 2 ;;' 'esac'
+  } >"$d/usr/local/lib/rp/teleport-status.sh" || return 1
+  chmod 755 "$d/usr/local/lib/rp/teleport-status.sh" || return 1
+  mkdir -p "$d/etc/systemd/journald@rp.conf.d" || return 1
+  rp_journal_config >"$d/etc/systemd/journald@rp.conf.d/90-rp-retention.conf" || return 1
 
   local u desc cfgf
   for u in "rp-hy2|Hysteria2 (клиент, без обфускации)|hy2.yaml" "rp-hy2o|Hysteria2 (клиент, Salamander)|hy2o.yaml"; do
@@ -42,6 +59,8 @@ Wants=network-online.target
 [Service]
 User=xray
 Group=xray
+LogNamespace=rp
+Environment=HYSTERIA_LOG_LEVEL=error
 # без обращения к серверу обновлений Hysteria (иначе адрес VPS-2 виден третьей стороне)
 Environment=HYSTERIA_DISABLE_UPDATE_CHECK=1
 ExecStart=/usr/local/bin/hysteria client -c /etc/rp/$cfgf
@@ -62,6 +81,7 @@ Wants=network-online.target
 [Service]
 User=xray
 Group=xray
+LogNamespace=rp
 Environment=XRAY_LOCATION_ASSET=/usr/local/share/rp
 ExecStart=/usr/local/bin/xray run -c /etc/rp/xray-%i.json
 NoNewPrivileges=true
@@ -79,6 +99,7 @@ After=network-online.target rp-nat.service
 Wants=network-online.target rp-nat.service
 
 [Service]
+LogNamespace=rp
 ExecStart=/usr/local/lib/rp/watch.sh
 Restart=always
 RestartSec=10

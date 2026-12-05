@@ -34,7 +34,8 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
     generated = work / 'generated'
     run('bash', '-c', 'source "$1" && vps2_files "$2"', 'static', str(library), str(generated))
     generated_shells = [generated / 'usr/local/bin/rp', generated / 'usr/local/lib/rp/watch.sh',
-                        generated / 'usr/local/lib/rp/ssh22.sh']
+                        generated / 'usr/local/lib/rp/ssh22.sh',
+                        generated / 'usr/local/lib/rp/teleport-status.sh']
     bash_files = [ROOT / 'rp.sh', *dist.glob('*.sh'), *bundle.rglob('*.sh'), *generated_shells,
                   *(ROOT / 'tools').glob('*.sh')]
     for path in bash_files:
@@ -62,7 +63,8 @@ with tempfile.TemporaryDirectory(prefix='rp-static-') as work:
         py_compile.compile(str(path), cfile=str(work / f'check-{index}.pyc'), doraise=True)
     run(flake, *map(str, python_paths))
     run(str(ROOT / 'tools/compare-functions.sh'), '--dist', str(dist), '--allow-vps2-ssh22',
-        '--allow-stream-up-sni-h2', '--allow-owner-diag', '--allow-explicit-sni', '--allow-teleport')
+        '--allow-stream-up-sni-h2', '--allow-owner-diag', '--allow-explicit-sni', '--allow-teleport',
+        '--allow-final-polish', '--allow-quiet-sync', '--allow-client-ingress')
 
     module_names = (ROOT / 'src/modules.list').read_text().splitlines()
     module_names += ['main/distribution.sh', 'lib/python-sources.sh']

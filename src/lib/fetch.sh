@@ -35,7 +35,10 @@ ip_hash() { printf '%s' "$1" | sha256sum | cut -c1-16; }
 mask_ip() { local ip=$1; [[ $ip =~ ^([0-9]+)\.([0-9]+)\.[0-9]+\.[0-9]+$ ]] && printf '%s.%s.*.*' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" || printf '—'; }
 # Запросы через локальный SOCKS Xray: пароль — в переменной окружения, не в аргументах процесса
 sx_proxy() { printf 'socks5h://%s:%s@127.0.0.1:%s' "$(cf SOCKS_USER)" "$(cf SOCKS_PASS)" "$SOCKS_PORT"; }
-sx() { ALL_PROXY=$(sx_proxy) curl -fsS --connect-timeout 8 "$@"; }
+sx() (
+  unset HTTP_PROXY http_proxy HTTPS_PROXY https_proxy ALL_PROXY all_proxy NO_PROXY no_proxy
+  ALL_PROXY=$(sx_proxy) curl -q -fsS --connect-timeout 8 "$@"
+)
 
 # pin_release — SHA256 релизов Xray/Hysteria2 для обеих архитектур (без скачивания бинарников)
 pin_release() {

@@ -20,10 +20,26 @@ rand_between() {
   printf '%d\n' "$((lo + raw % (hi - lo + 1)))"
 }
 activity_sleep() { sleep "$(rand_between "$WATCH_MIN" "$WATCH_MAX")"; }
-# 'passive' (default) never tears down a good connection just to re-test a
-# preferred candidate. Priority order still applies after the CURRENT path fails.
-failback_policy_now() {
-  [[ $(cat "$ST/failback-policy" 2>/dev/null || true) == active ]] && echo active || echo passive
+failback_permitted() {
+  local current=$1 policy sampled now preferred
+  [[ ! -e $ST/transaction/pending ]] || return 1
+  [[ $(fn mode_get) == auto ]] || return 1
+  policy=$(cat "$ST/failback-policy" 2>/dev/null || true)
+  case $policy in
+    active) return 0 ;;
+    idle)
+      [[ -r $ST/failback-idle ]] && read -r sampled <"$ST/failback-idle" || return 1
+      read -r now _ </proc/uptime || return 1
+      now=${now%%.*}
+      [[ $sampled =~ ^[0-9]{1,12}$ ]] && ((now >= sampled && now - sampled <= 6)) || return 1
+      # An idle grant cannot spend a retry window while all higher paths are quarantined.
+      for preferred in "${order[@]}"; do
+        [[ $preferred == "$current" ]] && break
+        allowed "$preferred" && return 0
+      done
+      return 1 ;;
+    *) return 1 ;;
+  esac
 }
 error_sleep() { sleep "$(rand_between 1 2)"; }
 # A bounded lightweight health sample, not a replacement for full T1/T2/T3.
@@ -166,6 +182,7 @@ fi
 errors=0; last_switch=$(date +%s)
 next_deep=$((last_switch + $(rand_between 480 900)))
 last_failback=0
+rm -f -- "$ST/failback-idle"
 while :; do
   if [[ -f $ST/transaction/installing ]]; then sleep 2; continue; fi
   if process_mode_request; then activity_sleep; continue; fi
@@ -205,8 +222,8 @@ while :; do
     errors=0
     # On fallback: wait for 30 min of uninterrupted operation before failback.
     # Failed failback must not cause immediate repeated attempts or lose the old path.
-    if [[ $(failback_policy_now) == active && $t != "${order[0]}" ]] &&
-       ((now - last_switch >= 1800)) && ((now - last_failback >= 1800)); then
+    if [[ $t != "${order[0]}" ]] &&
+       ((now - last_switch >= 1800 && now - last_failback >= 1800)) && failback_permitted "$t"; then
       last_failback=$now
       attempted=0; upgraded=""
       # Try ALL higher-priority candidates in rank order, not just position 1.
@@ -214,6 +231,9 @@ while :; do
       for preferred in "${order[@]}"; do
         [[ $preferred == "$t" ]] && break
         allowed "$preferred" || continue
+        if (( ! attempted )); then
+          printf '%s\n' "$now" >"$ST/failback-last-attempt"
+        fi
         attempted=1
         log "probing higher-priority $preferred (current $t)"
         if try_transport "$preferred"; then upgraded=$preferred; break; fi

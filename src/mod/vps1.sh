@@ -109,6 +109,7 @@ Wants=network-online.target
 User=rp
 Group=rp
 # журнал без адресов клиентов (VPS-2), без обращения к серверу обновлений Hysteria
+LogNamespace=rp
 Environment=HYSTERIA_LOG_LEVEL=error
 Environment=HYSTERIA_DISABLE_UPDATE_CHECK=1
 ExecStart=$HY2_BIN server -c $3
@@ -128,16 +129,26 @@ EOF
 }
 units_vps1() {
   mkdir -p "$LIB" || return 1
+  install -d -m 755 /etc/systemd/journald@rp.conf.d &&
+    rp_journal_config >/etc/systemd/journald@rp.conf.d/90-rp-retention.conf || return 1
   cat >"$LIB/net-up.sh" <<'EOS' || return 1
 #!/usr/bin/env bash
 # Правила сети VPS-1: kill switch, TPROXY, метка выхода hy2. Идемпотентно.
 set -u
 nft -f /etc/rp/rp.nft || exit 1
+rm -f -- /var/lib/rp/failback-traffic
 ip rule show | grep -q 'fwmark 0x1 lookup 100' || ip rule add fwmark 1 lookup 100 priority 90
 ip route replace local 0.0.0.0/0 dev lo table 100
 ip rule show | grep -q 'fwmark 0xff lookup 200' || ip rule add fwmark 255 lookup 200 priority 100
-# резервный запрет: если wg-exit упал, исходящий трафик с меткой не утекает в основную таблицу
-ip route replace prohibit default table 200 metric 1000
+# A present matching prohibition is safe and may belong to the operator.
+# Reserve a protocol identifier and record ownership only for our insert.
+if ! ip -4 route show table 200 2>/dev/null | grep -Eq '^prohibit default (.* )?metric 1000( |$)'; then
+  ip -4 route add prohibit default table 200 metric 1000 proto 99 || exit 1
+  if ! install -m 600 /dev/null /etc/rp/owned-prohibit-route; then
+    ip -4 route del prohibit default table 200 metric 1000 proto 99
+    exit 1
+  fi
+fi
 # Kernel replies after a socket closes have no SO_MARK. Keep resets sourced
 # from the inner WG address on the same fail-closed exit path.
 ip -4 rule show | grep -Eq 'from 10\.77\.0\.1(/32)? lookup 200' || ip -4 rule add from 10.77.0.1/32 lookup 200 priority 101 || exit 1
@@ -247,6 +258,7 @@ Wants=network-online.target
 [Service]
 User=rp
 Group=rp
+LogNamespace=rp
 Environment=XRAY_LOCATION_ASSET=$ASSETS
 ExecStart=$XRAY_BIN run -c $ETC/xray.json
 ExecStartPost=$LIB/route-restore.sh
@@ -274,6 +286,7 @@ After=network.target
 User=rp
 Group=rp
 ExecStart=/usr/bin/python3 -I $RP_PY echo
+RuntimeDirectory=rp-echo
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
@@ -335,7 +348,16 @@ vps1_actions() {
   if [[ -n ${ACT[wgexit]:-} ]]; then
     if ip link show wg-exit >/dev/null 2>&1; then wg_sync_live wg-exit /etc/wireguard/wg-exit.conf || return 1; else systemctl restart wg-quick@wg-exit || return 1; fi
   fi
-  for a in "${!ACT[@]}"; do [[ $a == restart:* ]] && { systemctl restart "${a#restart:}" || return 1; }; done
+  for a in "${!ACT[@]}"; do
+    [[ $a == restart:* ]] || continue
+    case $a in restart:rp-hy2-client|restart:rp-hy2o-client)
+      if [[ -f /etc/rp-hy2-client/${a#restart:}.json ]]; then
+        systemctl try-restart "${a#restart:}" || return 1
+      fi
+      continue ;;
+    esac
+    systemctl restart "${a#restart:}" || return 1
+  done
   return 0
 }
 # Ждём работоспособный выход (если туннель уже подключался раньше), до 90 с
@@ -360,6 +382,7 @@ vps1_check() {
     done
     ((api_ok)) || { err "Нет локального RoutingService Xray на 127.0.0.1:10085: проверьте версию Xray и rp-xray.service"; return 1; }
   fi
+  client_hy2_check || { err "Не готовы клиентские службы Hysteria2"; return 1; }
   # Применение локальных конфигов (включая нового клиента WG) не должно
   # откатываться лишь потому, что VPS-2 сейчас недоступен. End-to-end
   # доступность проверяется отдельно в rp test / rp diag.
@@ -388,6 +411,7 @@ vps1_apply() {
   if [[ $scope == all ]]; then
     if tr_has reality-xhttp; then teleport_rp_port_free "$(cf RXH_PORT)" || return 1; fi
     if tr_has reality-xhttp2; then teleport_rp_port_free "$(cf RXH2_PORT)" || return 1; fi
+    client_hy2_prepare || return 1
   fi
   local stage bk f path mode own act n=0 rc=0 restore_rc=0
   stage=$(mktemp -d "$STATE/stage.XXXXXX") || return 1
@@ -418,12 +442,14 @@ vps1_apply() {
   if ((rc == 0)) && [[ $scope == all ]]; then
     vps1_units_sync || rc=1
   fi
-  if ((rc == 0 && n > 0)); then
-    if [[ $scope == clients-only ]]; then
-      vps1_actions && wg show wg0 peers >/dev/null 2>&1 || rc=1
+  if ((rc == 0)) && [[ $scope == all ]]; then
+    if ((n > 0)); then
+      vps1_actions && client_hy2_sync && vps1_check || rc=1
     else
-      vps1_actions && vps1_check || rc=1
+      client_hy2_sync && client_hy2_check || rc=1
     fi
+  elif ((rc == 0 && n > 0)); then
+    vps1_actions && wg show wg0 peers >/dev/null 2>&1 || rc=1
   fi
   if ((rc != 0)); then
     err "Применение не удалось — возвращаю прежние файлы"
@@ -480,6 +506,15 @@ vps1_install() {
   local -a transport_options=()
   ip=$(cf PUBLIC_IP "${PUBLIC_IP:-}"); [[ -n $ip ]] || ip=$(public_ip)
   PUBLIC_IP=${PUBLIC_IP:-$ip}; ask PUBLIC_IP "Публичный IPv4 этого сервера" "$ip" '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' "Нужен IPv4-адрес"
+  ask CLIENT_PROTOCOLS "Клиентские протоколы через пробел (wg hy2 hy2o)" "$(cf CLIENT_PROTOCOLS wg)" '' \
+    "Укажите хотя бы один протокол. WireGuard нужен, пока есть клиенты WG." client_protocols_valid
+  client_protocols_valid "$CLIENT_PROTOCOLS" || return 1
+  if [[ " $CLIENT_PROTOCOLS " == *' hy2 '* ]]; then
+    ask HY2C_PORT "Клиентский UDP-порт Hysteria2" "$(cf HY2C_PORT 4443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+  fi
+  if [[ " $CLIENT_PROTOCOLS " == *' hy2o '* ]]; then
+    ask HY2CO_PORT "Клиентский UDP-порт Hysteria2 с Salamander" "$(cf HY2CO_PORT 5443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+  fi
   WG_PORT=${WG_PORT:-$(cf WG_PORT $((20000 + RANDOM % 30000)))}
   ask WG_PORT "UDP-порт WireGuard для клиентов" "$WG_PORT" '^[0-9]+$' "Нужен номер порта" valid_port
   if [[ -n $(cf TRANSPORT_ORDER) ]]; then
@@ -513,6 +548,7 @@ vps1_install() {
   local ru=y; yesno "Российские сайты напрямую с VPS-1 (списки .dat)?" "$ru_default" || ru=n
   printf '\n'; card "Проверьте настройки"
   kv "Публичный IP" "$PUBLIC_IP"; kv "WG клиентов" "UDP/$WG_PORT"; kv "Транспорты" "$order"
+  kv "Входы клиентов" "$CLIENT_PROTOCOLS"
   ord_has "$order" hy2-wg && kv "Hysteria2" "UDP/$HY2_PORT · ${HY2_MASQ_HOST:-}"
   ord_has "$order" hy2o-wg && kv "Hysteria2 + obfs" "UDP/$HY2O_PORT · Salamander"
   ord_has "$order" reality-xhttp && kv "XHTTP (stream-up)" "TCP/$RXH_PORT · ${RXH_SNI:-—}"
@@ -528,6 +564,7 @@ vps1_install() {
   systemctl enable --now chronyd >/dev/null 2>&1 || true
   mkdir -p "$ETC" "$LIB" "$STATE" "$ASSETS" "$BK_DIR"; chown root:rp "$ETC"; chmod 750 "$ETC"; chmod 755 "$STATE" "$ASSETS"
   conf_set ROLE vps1 PUBLIC_IP "$PUBLIC_IP" WG_PORT "$WG_PORT" WG_NET "$(cf WG_NET '10.66.0.0/24')" WG_NET_GW "$(cf WG_NET_GW '10.66.0.1')" WG_MTU "$(cf WG_MTU 1380)" \
+    CLIENT_PROTOCOLS "$CLIENT_PROTOCOLS" HY2C_PORT "${HY2C_PORT:-$(cf HY2C_PORT 4443)}" HY2CO_PORT "${HY2CO_PORT:-$(cf HY2CO_PORT 5443)}" \
     TRANSPORT_ORDER "$order" TRANSPORT_FORCE "$(cf TRANSPORT_FORCE)" HY2_PORT "$HY2_PORT" HY2O_PORT "$HY2O_PORT" RXH_PORT "$RXH_PORT" RXH2_PORT "$RXH2_PORT" \
     RXH_SNI "${RXH_SNI:-${SNI_STREAM_PREFERRED[0]}}" RXH2_SNI "${RXH2_SNI:-www.asus.com}" XHTTP_PATH "$(cf XHTTP_PATH "/$(rand_hex 4)")" XHTTP2_PATH "$(cf XHTTP2_PATH "/$(rand_hex 4)")" \
     HY2_MASQ "$(cf HY2_MASQ "https://${HY2_MASQ_HOST:-www.microsoft.com}")" EXIT_MTU "$(cf EXIT_MTU 1280)" DOORS "$(cf DOORS 'ssh=2222=127.0.0.1:22')" \
@@ -545,6 +582,7 @@ vps1_install() {
   py_install; secrets_ensure secrets_wg WG_PRIV WG_PUB EXIT_PRIV1 EXIT_PUB1 EXIT_PRIV2 EXIT_PUB2 EXIT_PSK || die "Не удалось создать ключи WireGuard"
   secrets_ensure secrets_reality RL_PRIV RL_PUB RL_SID RL_UUID_X RL_UUID_T RL_UUID_PX RL_UUID_PT || die "Не удалось создать ключи Reality"
   secrets_extra; [[ -n $(cf HY2_PASS) ]] || conf_set HY2_PASS "$(rand_pass)"
+  client_hy2_secrets || die "Не удалось сохранить служебные секреты клиентской Hysteria2"
   [[ $order == *hy2* ]] && { hy2_cert "${HY2_MASQ_HOST:-www.microsoft.com}" || die "Сертификат не создан"; }
   ssh_key; ok "Ключи созданы (секреты только в $CONF, права 600)"
 
@@ -559,7 +597,8 @@ vps1_install() {
   units_vps1 || die "Не удалось записать или применить службы и sysctl; установка остановлена"
   systemctl enable --now rp-echo >/dev/null 2>&1
   fw_open "$WG_PORT/udp"
-  fw_trust_if wg0; fw_trust_if wg-exit; selinux_fix
+  fw_trust_if wg0 && fw_trust_if wg-exit || die "Не удалось настроить зоны firewalld для интерфейсов rp"
+  selinux_fix
   systemctl enable rp-net rp-xray wg-quick@wg0 >/dev/null 2>&1
   run "Применение конфигурации" vps1_apply || die "Конфигурация не применилась (изменения откатены)"
   self_install || die "Конфигурация применена, но команду rp не удалось сохранить"
@@ -573,7 +612,7 @@ vps1_install() {
   card "Дальше"
   card_line "1. rp link        — короткая строка для VPS-2: он сам скачает блок с VPS-1"
   card_line "   rp block       — запасной путь: блок для вставки в веб-консоль VPS-2"
-  card_line "2. rp client add  — добавить клиента WG (OpenWrt и др.)"
+  card_line "2. rp client add  — добавить клиента (после подключения VPS-2 для Hysteria2)"
   card_line "3. rp test        — проверки T1–T8 после подключения VPS-2"
   card_line "   rp diag --fix  — если выход в интернет не работает: поиск и исправление по участкам"
   card_end

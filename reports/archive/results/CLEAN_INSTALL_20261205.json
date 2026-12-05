@@ -1,0 +1,52 @@
+{
+  "snapshot": "before-integration-acceptance",
+  "hosts": {
+    "vps1": "Rocky Linux 10",
+    "vps2": "Rocky Linux 10",
+    "client": "Debian"
+  },
+  "initial_candidate": {
+    "commit": "7df68ff",
+    "result": "FAIL",
+    "stage": "Russian routing list verification",
+    "reason": "HY2C_SOCKS_PASS was absent before configuration validation"
+  },
+  "candidate": {
+    "commit": "0471eac",
+    "bundle_sha256": "d3cbf1153451a9d41ef96f0f2491146bea619fe42aafb56a4a53589c3ce8c4be",
+    "bootstrap": "PASS via checksum-verified lab mirror",
+    "clean_vps1": "PASS",
+    "clean_vps2": "PASS via the generated standalone block",
+    "t1_t3": {
+      "reality-xhttp2": "PASS",
+      "reality-xhttp": "PASS",
+      "hy2-wg": "PASS",
+      "hy2o-wg": "PASS"
+    },
+    "new_default_failback": "idle",
+    "first_ssh22_confirmation": "FAIL: tunnel SSH unavailable immediately after installation",
+    "ssh22_timer_expiry": "PASS: systemd ran expiry and the provisional rp rule was gone",
+    "ssh22_confirmation_through_rp": "PASS after the management tunnel became available",
+    "wireguard_client_https": "PASS",
+    "teleport_during_rp_removal": "PASS",
+    "published_release_installation": "NOT_TESTED"
+  },
+  "repeat_after_teleport_service_cleanup_fix": {
+    "commit": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "bundle_sha256": "31fb0f40c86290a0bb7c6568d7fe74e576f6308154a7a112a84d1b2397beae1e",
+    "remove_both_roles_with_teleport_available": "PASS",
+    "checksum_verified_lab_mirror_bootstrap": "PASS",
+    "clean_vps1": "PASS",
+    "clean_vps2_standalone_block": "PASS",
+    "t1_t3": {
+      "reality-xhttp2": "PASS",
+      "reality-xhttp": "PASS",
+      "hy2-wg": "PASS",
+      "hy2o-wg": "PASS"
+    },
+    "new_default_failback": "idle",
+    "ssh22_confirmation_through_rp": "PASS after the management tunnel became available",
+    "wireguard_client_https": "PASS",
+    "published_release_installation": "NOT_TESTED"
+  }
+}

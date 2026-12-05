@@ -121,10 +121,13 @@ below `lab/private` (both ignored, mode 0700).
   redirect DNS through conntrack into a separate inbound with the existing DNS
   policy. Validates nft/Xray first; restores files/services after 180 seconds or
   via an independent 240-second timer. It is not part of the installed candidate.
-- `failover.py --lab1 ALIAS --lab2 ALIAS --client ALIAS --lab1-ip IP --output DIR`:
-  block only LAB-2's packet-up TCP/8443 and measure real client recovery, with
-  an independent timed rule cleanup. Other configured ports require adapting
-  the fixture; this is not a generic firewall-management tool.
+- `failover.py --lab1 ALIAS --vps2-via-rp --client ALIAS --lab1-ip IP --output DIR`:
+  block the chosen LAB-2 transport with independent cleanup and verify real
+  client recovery through a different transport. Use `--transport all --trials 10`
+  for a series with default laboratory ports. Choose one transport and pass
+  `--port` for a changed port. The distribution includes all individual times,
+  the median and the worst observed value. The 120-second guide flags slow
+  recovery for review. `--window` bounds an individual experiment.
 
 A final six-hour soak has NOT started. The acceptance matrix remains NOT_READY.
 Notify the user and wait for their machine cleanup before the final clean install
@@ -176,3 +179,57 @@ The inner WireGuard factory MTU is now 1280. `rp migrate` replaces the former
 factory value 1080, preserving other operator values; `rp push` updates the peer.
 Both runtime link MTUs must match their generated files. Values below 1228 cannot
 carry QUIC's minimum UDP datagram over IPv4 and are rejected during rendering.
+
+## Hysteria2 client tests
+
+Prepare the usual WireGuard fixture on Debian, and install the pinned
+Hysteria client binary there. Enable all three client entrances on VPS-1
+and complete `rp push` before the probes. The scripts use temporary credentials
+for the two native entrances. They expect the laboratory interface `ens18`.
+
+```bash
+python3 lab/client_ingress_matrix.py --lab1 hy2-rpm --client hy2-deb \
+  --hysteria /usr/local/bin/hysteria --output /root/rp-evidence/client-matrix
+python3 lab/client_ingress_security.py --lab1 hy2-rpm --client hy2-deb \
+  --hysteria /usr/local/bin/hysteria --output /root/rp-evidence/client-security
+```
+
+The security run stops VPS-1 Xray after arming a separate recovery timer.
+It records failures for each ingress, verifies recovery, and checks a
+private packet capture for the test destinations and DNS names. Run it
+outside other test operations. Keep captures private and publish aggregate
+results only.
+
+## Final stability run
+
+Finish clean acceptance and verify the installed artifact against the candidate
+before starting the stability run. Use a clean checkout pinned to that commit
+on the lab controller. Run the sampler as a separate unit so loss of the
+interactive SSH connection leaves it running. The output must be a new private
+directory.
+
+```bash
+git_commit=$(git rev-parse HEAD)
+systemd-run --unit=rp-acceptance-6h --working-directory="$PWD" \
+  /usr/bin/python3 lab/final_soak.py --lab1 hy2-rpm --client hy2-deb \
+  --commit "$git_commit" --hours 6 --output /root/rp-acceptance-6h
+tail -n 2 /root/rp-acceptance-6h/hours.jsonl
+```
+
+After the six-hour result is PASS, start the 72-hour run from the same
+checkout and unchanged installation.
+
+```bash
+systemd-run --unit=rp-acceptance-72h --working-directory="$PWD" \
+  /usr/bin/python3 lab/final_soak.py --lab1 hy2-rpm --client hy2-deb \
+  --commit "$git_commit" --hours 72 --six-hour-evidence /root/rp-acceptance-6h \
+  --output /root/rp-acceptance-72h
+tail -n 2 /root/rp-acceptance-72h/hours.jsonl
+```
+
+If the sampler itself stops, repeat its command with `--resume` and the same
+arguments. Missing probes and hourly samples count as failures. To obtain a
+fresh result after a gap, retain the previous journal and use a new directory.
+The hourly checks include the active transport, T1–T3, available memory and
+disk space, and service restarts. The final receipt records the commit and
+fingerprint of both installations.

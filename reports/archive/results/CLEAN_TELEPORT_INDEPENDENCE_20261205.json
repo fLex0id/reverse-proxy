@@ -1,0 +1,94 @@
+{
+  "candidate": "0471eac",
+  "teleport_proxy": "19.0.1",
+  "teleport_agent": "19.0.1",
+  "agent_versionlock": "PASS",
+  "second_factors": [
+    "otp"
+  ],
+  "passwordless": false,
+  "selinux": "Enforcing on both roles",
+  "transports": {
+    "reality-xhttp2": {
+      "teleport_sessions_with_transport_stopped": "PASS both VPS",
+      "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+      "first_captured_transport_packet_after_restart": "VPS-2",
+      "initiator_capture_sha256": "44d31147f1d55c5c6adc9cfb3d867a7c78c05e2c3d117d5fc147ed123a920de9",
+      "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+      "t1_t3_with_teleport_proxy_stopped": "PASS"
+    },
+    "reality-xhttp": {
+      "teleport_sessions_with_transport_stopped": "PASS both VPS",
+      "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+      "first_captured_transport_packet_after_restart": "VPS-2",
+      "initiator_capture_sha256": "52715f5cced585413fa9c86e5e16b7928f483c2b34eb5910e9f085943854133c",
+      "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+      "t1_t3_with_teleport_proxy_stopped": "PASS"
+    },
+    "hy2-wg": {
+      "teleport_sessions_with_transport_stopped": "PASS both VPS",
+      "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+      "first_captured_transport_packet_after_restart": "VPS-2",
+      "initiator_capture_sha256": "408e0fe55026d3d083c1e1f071e7e20f9a8c8b06734df6c7524266c4e6a7f355",
+      "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+      "t1_t3_with_teleport_proxy_stopped": "PASS"
+    },
+    "hy2o-wg": {
+      "teleport_sessions_with_transport_stopped": "PASS both VPS",
+      "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+      "first_captured_transport_packet_after_restart": "VPS-2",
+      "initiator_capture_sha256": "4338035de4d96774d12189537636ca6096d0760cbea474fa54825ed8aa7e4301",
+      "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+      "t1_t3_with_teleport_proxy_stopped": "PASS"
+    }
+  },
+  "immediate_first_agent_login_after_proxy_restart": "FAIL: reverse session not yet established",
+  "later_new_sessions_after_agent_reconnect": "PASS",
+  "final_rp_mode": "auto",
+  "repeat": {
+    "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "proxy_and_agent": "19.0.2",
+    "agent_locked_versions": [
+      "19.0.1",
+      "19.0.2"
+    ],
+    "selinux": "Enforcing on both roles",
+    "wg_client_to_local_teleport_4443": "PASS blocked while local TCP listener accepts connections",
+    "transports": {
+      "reality-xhttp2": {
+        "teleport_sessions_with_transport_stopped": "PASS both VPS",
+        "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+        "first_captured_transport_packet_after_restart": "VPS-2",
+        "initiator_capture_sha256": "b4c7cf3888939a338a78137d566095ed7ac682e1c25518ddc68436016ae17540",
+        "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+        "t1_t3_with_teleport_proxy_stopped": "PASS"
+      },
+      "reality-xhttp": {
+        "teleport_sessions_with_transport_stopped": "PASS both VPS",
+        "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+        "first_captured_transport_packet_after_restart": "VPS-2",
+        "initiator_capture_sha256": "e6c9d3ecac904339aae6fea415145f11ff655535628f36c3d2d91cdb4486e00a",
+        "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+        "t1_t3_with_teleport_proxy_stopped": "PASS"
+      },
+      "hy2-wg": {
+        "teleport_sessions_with_transport_stopped": "PASS both VPS",
+        "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+        "first_captured_transport_packet_after_restart": "VPS-2",
+        "initiator_capture_sha256": "9009f58f7f178a5b36d46c2666a2e38bfc95c58055134a78a0c5564b59294cb6",
+        "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+        "t1_t3_with_teleport_proxy_stopped": "PASS"
+      },
+      "hy2o-wg": {
+        "teleport_sessions_with_transport_stopped": "PASS both VPS",
+        "manual_rp_management_and_client_blocked_during_transport_stop": "PASS",
+        "first_captured_transport_packet_after_restart": "VPS-2",
+        "initiator_capture_sha256": "176d69b3a4c293c3e14f127f2673639e60e35aeb153d04a70893ddc1edf5977b",
+        "rp_management_and_wg_https_with_teleport_proxy_stopped": "PASS",
+        "t1_t3_with_teleport_proxy_stopped": "PASS"
+      }
+    },
+    "new_sessions_after_proxy_restart": "PASS both VPS",
+    "final_rp_mode": "auto"
+  }
+}

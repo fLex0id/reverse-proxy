@@ -30,6 +30,8 @@ class DNSRedirect(unittest.TestCase):
 
     def test_redirect_is_wg_only_and_does_not_bypass_kill_switch(self):
         nft = rp.nft_rules({})
+        self.assertIn('iifname "wg0" counter name client_traffic\n', nft)
+        self.assertIn('oifname "wg0" counter name client_traffic\n', nft)
         bypass = 'iifname "wg0" meta l4proto { tcp, udp } th dport 53 return'
         self.assertLess(nft.index(bypass), nft.index('meta l4proto udp tproxy'))
         self.assertIn('iifname "wg0" meta l4proto { tcp, udp } th dport 53 redirect to :14206', nft)

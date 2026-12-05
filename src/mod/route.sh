@@ -172,6 +172,158 @@ route_reconcile_snapshot() { # snapshot returned by VPS-2; can be called with rp
   [[ $old == "$target" ]] || note "Синхронизирован маршрут VPS-1: $act → $target (exit и rev)"
   return 0
 }
+# Called at the existing route-sync cadence. Netfilter sees inner IP packets,
+# while WireGuard interface byte statistics also include its own keepalives.
+failback_idle_sample() {
+  local path=$STATE/failback-traffic now total prior=0 bytes=0 quiet=0 config=
+  local rate duration window elapsed tmp sig start end hour minute utc
+  local protocol traffic active_protocols
+  local -a hy2_clients=()
+  rate=$(cf FAILBACK_IDLE_BPS 0)
+  duration=$(cf FAILBACK_IDLE_SECONDS 120)
+  window=$(cf FAILBACK_WINDOW_UTC)
+  [[ ! -e $STATE/route-transition ]] || { rm -f -- "$path"; return 1; }
+  if [[ $window =~ ^([01][0-9]|2[0-3]):([0-5][0-9])-([01][0-9]|2[0-3]):([0-5][0-9])$ ]]; then
+    start=$((60 * 10#${BASH_REMATCH[1]} + 10#${BASH_REMATCH[2]}))
+    end=$((60 * 10#${BASH_REMATCH[3]} + 10#${BASH_REMATCH[4]}))
+    read -r hour minute < <(date -u '+%H %M') || return 1
+    utc=$((60 * 10#$hour + 10#$minute))
+    if (( (start < end && utc >= start && utc < end) ||
+          (start > end && (utc >= start || utc < end)) )); then
+      rm -f -- "$path"
+      return 0
+    fi
+  fi
+  if ! [[ $rate =~ ^(0|[1-9][0-9]{0,6})$ && $duration =~ ^[1-9][0-9]{0,4}$ ]] ||
+     ((duration < 30 || duration > 86400)); then
+    rm -f -- "$path"
+    return 1
+  fi
+  read -r now _ </proc/uptime || return 1
+  now=${now%%.*}
+  total=$(LC_ALL=C nft -n list counter inet rp_guard client_traffic |
+    awk '$1=="packets" && $3=="bytes" {print $4}') || return 1
+  [[ $now =~ ^[0-9]{1,12}$ && $total =~ ^[0-9]{1,18}$ ]] || return 1
+  active_protocols=$(cf CLIENT_PROTOCOLS wg)
+  for protocol in hy2 hy2o; do
+    if [[ " $active_protocols " == *" $protocol "* ]]; then hy2_clients+=("$protocol"); fi
+  done
+  sig=nft:$rate:$duration
+  if ((${#hy2_clients[@]})); then
+    if ! traffic=$(client_hy2_python traffic "${hy2_clients[@]}") || [[ ! $traffic =~ ^[0-9]{1,18}$ ]]; then
+      rm -f -- "$path"
+      return 1
+    fi
+    total=$((total + traffic))
+    sig+=:${hy2_clients[*]}
+    sig=${sig// /,}
+  fi
+  if [[ -r $path ]]; then read -r prior bytes quiet config <"$path" || true; fi
+  if [[ $prior =~ ^[0-9]{1,12}$ && $bytes =~ ^[0-9]{1,19}$ && $quiet =~ ^[0-9]{1,12}$ && $config == "$sig" ]] &&
+     ((prior <= now && quiet <= prior && total >= bytes)); then
+    elapsed=$((now - prior))
+    if ((elapsed > 12 || total - bytes > rate * elapsed)); then quiet=$now; fi
+  else
+    quiet=$now
+  fi
+  tmp=$(mktemp "$STATE/.failback-traffic.XXXXXXXX") || return 1
+  if ! printf '%s %s %s %s\n' "$now" "$total" "$quiet" "$sig" >"$tmp" ||
+     ! mv -f -- "$tmp" "$path"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+  ((now - quiet >= duration))
+}
+
+# Quiet mode suppresses some SSH reads of an already confirmed primary route.
+# The probe hint never supplies state for route reconciliation.
+route_xray_instance() { systemctl show -p InvocationID --value rp-xray.service 2>/dev/null; }
+route_quiet_due() { # success = open the existing management SSH now
+  local file=${ROUTE_HINT_FILE:-/run/rp-echo/hint}
+  local now due act instance current at token extra max top target
+  [[ ! -e $STATE/route-transition ]] || return 0
+  [[ -r $STATE/route-quiet ]] && read -r due act instance extra <"$STATE/route-quiet" || return 0
+  [[ $due =~ ^[0-9]{1,12}$ && -z $extra ]] || return 0
+  read -r now _ </proc/uptime || return 0
+  now=${now%%.*}
+  ((now < due && due - now <= 180)) || return 0
+  top=$(cf TRANSPORT_ORDER)
+  [[ $act == "${top%% *}" ]] || return 0
+  current=$(route_xray_instance) || return 0
+  [[ -n $current && $current == "$instance" ]] || return 0
+  [[ -r $file ]] && read -r at token extra <"$file" || return 0
+  [[ $at =~ ^[0-9]{1,12}$ && -z $extra && $token == "auto/$act" ]] || return 0
+  max=$(cf WATCH_MAX 15)
+  [[ $max =~ ^[1-9][0-9]{0,2}$ ]] && ((max <= 120)) || max=15
+  ((now >= at && now - at <= 2 * max + 5)) || return 0
+  target=$(route_target_for "$act") || return 0
+  [[ $(cat "$STATE/route-target" 2>/dev/null) == "$target" &&
+     $(cat "$STATE/route-policy" 2>/dev/null) == auto ]] || return 0
+  return 1
+}
+route_quiet_record() { # only an authoritative response can permit quiet polling
+  local parsed mode act top now instance tmp
+  parsed=$(remote_mode_parse "$1") || return 1
+  read -r mode act <<<"$parsed"
+  top=$(cf TRANSPORT_ORDER)
+  if [[ $mode != auto || $act != "${top%% *}" ]]; then
+    rm -f -- "$STATE/route-quiet"
+    return
+  fi
+  read -r now _ </proc/uptime || return 1
+  now=${now%%.*}
+  instance=$(route_xray_instance) || return 1
+  [[ -n $instance ]] || return 1
+  tmp=$(mktemp "$STATE/.route-quiet.XXXXXXXX") || return 1
+  if ! printf '%s %s %s\n' "$((now + 120 + RANDOM % 61))" "$act" "$instance" >"$tmp" ||
+     ! mv -f -- "$tmp" "$STATE/route-quiet"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+route_quiet_selftest() { # работающая эхо-служба принимает подсказку
+  local file=${ROUTE_HINT_FILE:-/run/rp-echo/hint}
+  for _ in 1 2 3 4 5; do
+    rm -f -- "$file"
+    # 7000 — ECHO_PORT в rp.py; нагрузка 24 байта: строка подсказки и заполнитель.
+    if timeout 5 bash -c 'exec 3<>/dev/tcp/127.0.0.1/7000 && printf "UP 24\nrp-route auto/hy2-wg\n123" >&3 && read -r -t 3 l <&3 && [[ $l == "OK 24" ]]' 2>/dev/null &&
+       [[ -s $file ]]; then
+      rm -f -- "$file"
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+cmd_route_quiet() {
+  local action=${1:-status} file=${ROUTE_HINT_FILE:-/run/rp-echo/hint} now at token
+  case $action in
+    status)
+      note "Согласование маршрута: $(cf ROUTE_SYNC_MODE poll)"
+      if [[ -r $file ]] && read -r at token <"$file" && read -r now _ </proc/uptime && [[ $at =~ ^[0-9]+$ ]]; then
+        note "Подсказка VPS-2: $token, $(( ${now%%.*} - at )) с назад"
+      else
+        note "Подсказок VPS-2 нет: действует частый опрос"
+      fi ;;
+    on)
+      { tr_has reality-xhttp || tr_has reality-xhttp2; } ||
+        { err "Фоновая синхронизация работает только при включённом XHTTP"; return 1; }
+      # Служба могла остаться запущенной с прежним кодом или без каталога подсказок.
+      systemctl daemon-reload && systemctl restart rp-echo.service && unit_up rp-echo.service ||
+        { err "Не удалось перезапустить rp-echo; режим не изменён"; return 1; }
+      route_quiet_selftest || { err "rp-echo не приняла подсказку; режим не изменён"; return 1; }
+      rm -f -- "$STATE/route-quiet"
+      conf_set ROUTE_SYNC_MODE quiet
+      ok "Тихий режим записан на VPS-1. Передайте его на VPS-2: rp push"
+      note "До передачи и при потере подсказок VPS-1 опрашивает VPS-2 как раньше" ;;
+    off)
+      conf_set ROUTE_SYNC_MODE poll
+      rm -f -- "$STATE/route-quiet"
+      ok "Опрос VPS-2 восстановлен; rp push уберёт подсказку из проб" ;;
+    *) err "rp tunnel quiet [status|on|off]"; return 2 ;;
+  esac
+}
+
 route_sync() {
   [[ $(cf ROLE) == vps1 ]] || return 1
   exec 7>/run/rp.lock
@@ -179,9 +331,15 @@ route_sync() {
   if [[ -f $STATE/migration/state.json ]]; then
     (exec 9>&7; python3 "$STATE/migration/runner.py" guard) >/dev/null 2>&1 || return 0
   fi
-  local snapshot
-  snapshot=$(RP_READ_RETRIES=1 vps2_read '/usr/local/bin/rp mode status' 2>/dev/null) || return 0
-  route_reconcile_snapshot "$snapshot"
+  local snapshot idle=0 sync_mode
+  failback_idle_sample 2>/dev/null && idle=1
+  sync_mode=$(cf ROUTE_SYNC_MODE poll)
+  if [[ $sync_mode == quiet ]]; then
+    route_quiet_due || return 0
+  fi
+  snapshot=$(RP_READ_RETRIES=1 vps2_read "/usr/local/bin/rp mode status $idle" 2>/dev/null) || return 0
+  route_reconcile_snapshot "$snapshot" || return 1
+  [[ $sync_mode != quiet ]] || route_quiet_record "$snapshot" || true
 }
 route_sync_locked() {
   local snapshot

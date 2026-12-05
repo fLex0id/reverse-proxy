@@ -8,6 +8,7 @@ mod/ru.sh
 vps2/templates.sh
 mod/update.sh
 mod/clients.sh
+mod/client-hy2.sh
 mod/delivery.sh
 mod/route.sh
 mod/control.sh
@@ -16,5 +17,6 @@ mod/transports.sh
 mod/dns.sh
 mod/diagnostics.sh
 integrations/teleport.sh
+integrations/teleport-maintenance.sh
 mod/menu.sh
 mod/cli.sh

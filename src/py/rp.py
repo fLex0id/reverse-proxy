@@ -22,6 +22,9 @@ TPROXY_PORT = 14205
 DNS_HIJACK_PORT = 14206
 SOCKS_PORT = 1080
 ECHO_PORT = 7000
+ROUTE_HINT_FILE = "/run/rp-echo/hint"
+ROUTE_HINT_PEERS = ("127.0.0.1", "10.77.0.2")
+ROUTE_HINT_RE = re.compile(rb"rp-route ((?:auto|manual)/(?:reality-xhttp2?|hy2o?-wg))\n")
 EXIT_MARK = 255          # метка исходящих пакетов Xray в режимах hy2 (ip rule → таблица 200)
 EXIT_TABLE = 200
 PROBE_URL = "https://www.gstatic.com/generate_204"
@@ -230,6 +233,16 @@ def domain_ascii(s):
 
 # ── Xray на VPS-1 ───────────────────────────────────────────────────────
 
+def freedom_access(final_rules):
+    """Права freedom-выхода для старых и новых Xray в одном конфиге.
+
+    26.4.x читает ipsBlocked=[] («ничего не блокировать») и не знает finalRules.
+    26.11.x игнорирует ipsBlocked и без finalRules блокирует частные адреса, а
+    для reverse-входа — вообще всё. Первое совпавшее правило окончательно.
+    """
+    return {"ipsBlocked": [], "finalRules": final_rules}
+
+
 def xh_settings(cfg, v, server):
     s = {"path": cfg.get(v["path"]) or "/rp", "mode": "auto" if server else v["mode"],
          "xPaddingBytes": "100-1000"}
@@ -251,10 +264,50 @@ def reality_stream(cfg, t):
             "xhttpSettings": xh_settings(cfg, v, True)}
 
 
+CLIENT_DIRECT_MARK = 256
+NONPUBLIC_V4 = ('0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16',
+                '172.16.0.0/12', '192.0.0.0/24', '192.168.0.0/16', '198.18.0.0/15', '224.0.0.0/3')
+
+
+def hysteria_client_runtime(cfg):
+    if (cfg.get("CLIENT_PROTOCOLS") or "wg") == "wg":
+        return None
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).with_name('client_hy2.py')
+    spec = importlib.util.spec_from_file_location('rp_client_hy2', path)
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    return runtime if runtime.enabled(cfg) else None
+
+
+def protected_freedom(cfg, marked=False):
+    denied = customer_nonpublic(cfg)
+    outbound = {'tag': 'direct', 'protocol': 'freedom',
+                'settings': {'domainStrategy': 'ForceIPv4', 'ipsBlocked': denied,
+                             'finalRules': [{'action': 'block', 'ip': denied}, {'action': 'allow'}]}}
+    if marked:
+        outbound['streamSettings'] = {'sockopt': {'mark': CLIENT_DIRECT_MARK}}
+    return outbound
+
+
+def customer_nonpublic(cfg):
+    denied = [*NONPUBLIC_V4, '::/0']
+    if cfg.get('PUBLIC_IP'):
+        denied.append(str(ipaddress.IPv4Address(cfg['PUBLIC_IP'])) + '/32')
+    return denied
+
+
+def vps2_protect_customer(cfg):
+    return cfg.get("HY2_CUSTOMER_GUARD") == "1" or bool(hysteria_client_runtime(cfg))
+
+
 def xray_server(cfg):
     order = transports(cfg)
     xh = [t for t in order if t in VARIANTS]
     hy = has_hy2(order)
+    client_runtime = hysteria_client_runtime(cfg)
+    customer_ingress = ["wg-tp"]
     need(cfg, "SOCKS_USER", "SOCKS_PASS")
     if xh:
         need(cfg, "RL_PRIV", "RL_SID")
@@ -280,6 +333,15 @@ def xray_server(cfg):
            {"tag": "socks-in", "listen": "127.0.0.1", "port": SOCKS_PORT, "protocol": "socks",
             "settings": {"auth": "password", "accounts": [{"user": cfg["SOCKS_USER"], "pass": cfg["SOCKS_PASS"]}],
                          "udp": False}}]
+    if client_runtime:
+        need(cfg, "HY2C_SOCKS_PASS")
+        customer_ingress.append("client-hy2-in")
+        proxy = {"tag": "client-hy2-in", "listen": "127.0.0.1", "port": client_runtime.SOCKS_PORT,
+                 "protocol": "socks", "settings": {"auth": "password", "udp": True,
+                 "accounts": [{"user": "hy2-ingress", "pass": cfg["HY2C_SOCKS_PASS"]}]}}
+        if cfg.get("SNIFF", "1") == "1":
+            proxy["sniffing"] = sniff
+        inb.append(proxy)
     in_tags = []
     for t in xh:
         v = VARIANTS[t]
@@ -301,14 +363,20 @@ def xray_server(cfg):
     out = [{"tag": "block", "protocol": "blackhole"},
            {"tag": "direct", "protocol": "freedom",
             "streamSettings": {"sockopt": {"domainStrategy": "ForceIPv4"}}}]
+    if client_runtime:
+        client_direct = protected_freedom(cfg, marked=True)
+        client_direct["tag"] = "client-hy2-direct"
+        out.append(client_direct)
     if hy:
         out.append({"tag": "to-exit", "protocol": "freedom",
                     "streamSettings": {"sockopt": {"mark": EXIT_MARK, "domainStrategy": "ForceIPv4"}}})
     if xh:
-        # ipsBlocked=[]: Xray 26.x иначе блокирует 127.0.0.1 («blocked target IP») и проба к эхо не проходит;
+        # Без разрешения Xray 26.x блокирует 127.0.0.1 («blocked target IP») и проба к эхо не проходит;
         # сюда попадает только трафик с reality-входов по правилу «127.0.0.1:ECHO_PORT», остальное — block
-        out.append({"tag": "local-echo", "protocol": "freedom",
-                    "settings": {"redirect": "127.0.0.1:%d" % ECHO_PORT, "ipsBlocked": []}})
+        echo = freedom_access([{"action": "allow", "network": "tcp", "ip": ["127.0.0.1/32"],
+                                "port": str(ECHO_PORT)}, {"action": "block"}])
+        echo["redirect"] = "127.0.0.1:%d" % ECHO_PORT
+        out.append({"tag": "local-echo", "protocol": "freedom", "settings": echo})
     # Xray 26.4.25 does not implement DNS-out action 'return' (startup error).
     # 'drop' is supported. Only A/AAAA are hijacked into split DNS; HTTPS/SVCB
     # and other qtypes cannot fall back to a plaintext/system resolver.
@@ -342,7 +410,7 @@ def xray_server(cfg):
 
     rules = [rule(inboundTag=["socks-in"], **exit_ref),
              rule(inboundTag=["dns-hijack"], outboundTag="dns-out"),
-             rule(inboundTag=["wg-tp"], port="53", network="tcp,udp", outboundTag="dns-out")]
+             rule(inboundTag=customer_ingress, port="53", network="tcp,udp", outboundTag="dns-out")]
     if in_tags:
         rules.append(rule(inboundTag=in_tags, ip=["127.0.0.1"], port=str(ECHO_PORT), outboundTag="local-echo"))
         rules.append(rule(inboundTag=in_tags, outboundTag="block"))
@@ -354,24 +422,31 @@ def xray_server(cfg):
     priv = ["geoip:private"]
     if cfg.get("PUBLIC_IP"):
         priv.append("%s/32" % cfg["PUBLIC_IP"])
-    rules.append(rule(inboundTag=["wg-tp"], ip=priv, outboundTag="block"))
+    if client_runtime:
+        rules.append(rule(inboundTag=["client-hy2-in"], ip=customer_nonpublic(cfg), outboundTag="block"))
+    rules.append(rule(inboundTag=customer_ingress, ip=priv, outboundTag="block"))
     etc = cfg.get("ETC", ETC)
     force_proxy = read_list(os.path.join(etc, "ru-proxy.list"))
     force_direct = read_list(os.path.join(etc, "ru-direct.list"))
     # Foreign control domains never direct, even if an operator or a bad geo
     # database later assigns a Russian IP or adds one to ru-direct.list.
-    rules.append(rule(inboundTag=["wg-tp"], domain=rule_domain_list(RU_FOREIGN_GUARD), **exit_ref))
+    rules.append(rule(inboundTag=customer_ingress, domain=rule_domain_list(RU_FOREIGN_GUARD), **exit_ref))
     if force_proxy:
-        rules.append(rule(inboundTag=["wg-tp"], domain=["domain:%s" % d for d in force_proxy], **exit_ref))
+        rules.append(rule(inboundTag=customer_ingress, domain=["domain:%s" % d for d in force_proxy], **exit_ref))
     if ru_on and cfg.get("RU_GUARD", "1") == "1":
-        rules.append(rule(inboundTag=["wg-tp"], domain=["geosite:ru-blocked"], **exit_ref))
+        rules.append(rule(inboundTag=customer_ingress, domain=["geosite:ru-blocked"], **exit_ref))
+    def direct_match(**match):
+        rules.append(rule(inboundTag=["wg-tp"], outboundTag="direct", **match))
+        if client_runtime:
+            rules.append(rule(inboundTag=["client-hy2-in"], outboundTag="client-hy2-direct", **match))
+
     if ru_on and force_direct:
-        rules.append(rule(inboundTag=["wg-tp"], domain=rule_domain_list(force_direct), outboundTag="direct"))
+        direct_match(domain=rule_domain_list(force_direct))
     if ru_on:
-        rules.append(rule(inboundTag=["wg-tp"], domain=ru_domains, outboundTag="direct"))
+        direct_match(domain=ru_domains)
         if cfg.get("RU_GEOIP", "1") == "1":
-            rules.append(rule(inboundTag=["wg-tp"], ip=["geoip:ru"], outboundTag="direct"))
-    rules.append(rule(inboundTag=["wg-tp"], **exit_ref))
+            direct_match(ip=["geoip:ru"])
+    rules.append(rule(inboundTag=customer_ingress, **exit_ref))
 
     # Three disjoint DNS priority layers. Priority on match is NOT sufficient:
     # overlapping .ru domains also match the direct server, so the final remote
@@ -394,9 +469,12 @@ def xray_server(cfg):
     # All other names: encrypted DoH routed over the exit tunnel only.
     for idx, address in enumerate(remotes):
         dns_servers.append({"address": address, "finalQuery": idx == len(remotes) - 1})
+    if client_runtime:
+        for server in dns_servers:
+            server["unexpectedIPs"] = customer_nonpublic(cfg)
 
     routing = {"domainStrategy": "AsIs", "rules": rules}
-    res = {"log": {"loglevel": "warning", "access": "none"},
+    res = {"log": {"loglevel": "none", "access": "none", "dnsLog": False},
            "dns": {"tag": "dns-in", "servers": dns_servers,
                    "queryStrategy": "UseIPv4", "disableFallbackIfMatch": True},
            "inbounds": inb, "outbounds": out, "routing": routing}
@@ -547,16 +625,34 @@ def client_conf(cfg, name):
 def nft_rules(cfg):
     """Fail-closed: WG forward blocked; DNS redirected, other TCP/UDP TPROXY, IPv6 blocked."""
     net = cfg.get("WG_NET", "10.66.0.0/24")
+    client_output = ""
+    client_input = ""
+    if "wg" not in (cfg.get("CLIENT_PROTOCOLS") or "wg").split():
+        client_input = f'    udp dport {int(cfg["WG_PORT"])} counter drop\n'
+    if hysteria_client_runtime(cfg):
+        blocked = ', '.join(NONPUBLIC_V4)
+        client_output = (f'    meta mark {CLIENT_DIRECT_MARK} fib daddr type local counter drop\n'
+                         f'    meta mark {CLIENT_DIRECT_MARK} ip daddr {{ {blocked} }} counter drop\n'
+                         f'    meta mark {CLIENT_DIRECT_MARK} meta nfproto ipv6 counter drop\n')
     return """#!/usr/sbin/nft -f
 # Сгенерировано rp. Правка вручную не сохраняется — используйте rp apply.
 table inet rp_guard
 delete table inet rp_guard
 table inet rp_guard {
+  counter client_traffic {}
+  chain activity_rx {
+    type filter hook prerouting priority -160; policy accept;
+    iifname "wg0" counter name client_traffic
+  }
+  chain activity_tx {
+    type filter hook postrouting priority -160; policy accept;
+    oifname "wg0" counter name client_traffic
+  }
   chain output {
     type filter hook output priority -100; policy accept;
     # Defense in depth if the source-routing rule is missing or changed.
     ip saddr 10.77.0.1 oifname != "wg-exit" oifname != "lo" counter drop
-  }
+%(client_output)s  }
   chain forward {
     type filter hook forward priority -100; policy accept;
     iifname "wg0" counter drop
@@ -570,7 +666,7 @@ table inet rp_guard {
     iifname != "lo" udp dport 51821 drop
     # эхо-сервер для проб доступен только с loopback и из внутреннего WG-интерфейса
     iifname != "lo" iifname != "wg-exit" tcp dport 7000 drop
-  }
+%(client_input)s  }
 }
 table ip rp_tp
 delete table ip rp_tp
@@ -601,7 +697,8 @@ table ip6 rp_block6 {
     iifname "wg0" drop
   }
 }
-""" % {"tp": TPROXY_PORT, "dns": DNS_HIJACK_PORT, "net": net, "gw": cfg.get("WG_NET_GW", "10.66.0.1")}
+""" % {"client_output": client_output, "client_input": client_input, "tp": TPROXY_PORT,
+       "dns": DNS_HIJACK_PORT, "net": net, "gw": cfg.get("WG_NET_GW", "10.66.0.1")}
 
 
 # ── Пакет для VPS-2 ──────────────────────────────────────────────────────
@@ -626,24 +723,41 @@ def xray_client(cfg, t):
         return {"tag": tag, "protocol": "vless", "settings": st, "streamSettings": stream}
 
     rules = [{"type": "field", "inboundTag": ["probe-in"], "outboundTag": "probe"}]
+    guard = vps2_protect_customer(cfg)
+    door_exit = "door-direct" if guard else "direct"
+    allowed = []
     for name, lport, host, tport in doors(cfg):
-        rules.append({"type": "field", "inboundTag": ["r-in"], "ip": ["%s/32" % host],
-                      "port": str(tport), "network": "tcp", "outboundTag": "direct"})
+        ip_rule = "%s/%d" % (host, ipaddress.ip_address(host).max_prefixlen)
+        rules.append({"type": "field", "inboundTag": ["r-in"], "ip": [ip_rule],
+                      "port": str(tport), "network": "tcp", "outboundTag": door_exit})
+        allowed.append({"action": "allow", "network": "tcp", "ip": [ip_rule], "port": str(tport)})
+    # Тот же порядок, что и в маршрутах: двери → запрет частных → остальной выход.
+    allowed += [{"action": "block", "ip": ["geoip:private"]}, {"action": "allow"}]
     rules += [{"type": "field", "inboundTag": ["r-in"], "ip": ["geoip:private"], "outboundTag": "block"},
               {"type": "field", "inboundTag": ["r-in"], "outboundTag": "direct"}]
-    return json.dumps({
-        "log": {"loglevel": "warning", "access": "none"},
+    config = {
+        "log": {"loglevel": "none", "access": "none", "dnsLog": False},
         "inbounds": [{"tag": "probe-in", "listen": "127.0.0.1", "port": 7777, "protocol": "tunnel",
                       "settings": {"address": "127.0.0.1", "port": ECHO_PORT, "network": "tcp"}}],
         # Xray 26.x: freedom по умолчанию блокирует частные адреса (127.0.0.1…) для трафика reverse-входа —
         # «дверь» к SSH VPS-2 и проба иначе получают «blocked target IP». Защита остаётся в маршрутах r-in:
         # только адреса дверей идут в direct, geoip:private → block (проверено xray run на localhost).
-        "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": {"ipsBlocked": []}},
+        "outbounds": [{"tag": "direct", "protocol": "freedom", "settings": freedom_access(allowed)},
                       {"tag": "block", "protocol": "blackhole"},
                       vless("bridge", cfg[v["uuid"]], reverse="r-in"),
                       vless("probe", cfg[v["probe"]])],
         "routing": {"domainStrategy": "AsIs", "rules": rules},
-    }, indent=2) + "\n"
+    }
+    if guard:
+        config["outbounds"][0]["tag"] = door_exit
+        config["outbounds"].insert(0, {"tag": "unclassified", "protocol": "blackhole"})
+        config["outbounds"].append(protected_freedom(cfg))
+        remotes = dns_remote(cfg)
+        config["dns"] = {"queryStrategy": "UseIPv4", "servers": [
+            {"address": url.replace("https://", "https+local://", 1),
+             "unexpectedIPs": customer_nonpublic(cfg), "finalQuery": i == len(remotes) - 1}
+            for i, url in enumerate(remotes)]}
+    return json.dumps(config, indent=2) + "\n"
 
 
 def vps2_conf(cfg, order):
@@ -669,7 +783,36 @@ def vps2_conf(cfg, order):
         die("WATCH_MAX должен быть >= WATCH_MIN")
     lines += [f'WATCH_MIN="{wmin}"', f'WATCH_MAX="{wmax}"']
     lines.append('ECHO_PORT="%d"' % ECHO_PORT)
+    if cfg.get("ROUTE_SYNC_MODE") == "quiet":
+        lines.append('ROUTE_HINT="1"')
+    if vps2_protect_customer(cfg):
+        lines.append('HY2_CUSTOMER_GUARD="1"')
     return "\n".join(lines) + "\n"
+
+
+def vps2_customer_guard(cfg, order, text):
+    server = str(ipaddress.IPv4Address(cfg['PUBLIC_IP']))
+    blocked = ', '.join((*NONPUBLIC_V4, server))
+    stream_ports = [str(int(cfg[VARIANTS[transport]['port']])) for transport in order if transport in VARIANTS]
+    quic_ports = [str(int(cfg[key])) for transport, key in (('hy2-wg', 'HY2_PORT'), ('hy2o-wg', 'HY2O_PORT'))
+                  if transport in order]
+    lines = [text.rstrip().rsplit('}', 1)[0].rstrip(),
+             '  chain rp_customer_forward {',
+             '    type filter hook forward priority -110; policy accept;',
+             f'    iifname "rp-wg" ip daddr {{ {blocked} }} counter drop',
+             '  }', '  chain rp_customer_output {',
+             '    type filter hook output priority -110; policy accept;',
+             # Local TCP probes and Hysteria UDP forwarding need their replies.
+             # The conntrack direction excludes new dials to local services.
+             '    oifname "lo" meta skuid "xray" ct state established ct direction reply return']
+    for protocol, ports in (('tcp', stream_ports), ('udp', quic_ports)):
+        if ports:
+            lines.append(f'    meta skuid "xray" ip daddr {server} {protocol} dport {{ {", ".join(ports)} }} return')
+    for _, _, host, port in doors(cfg):
+        if ipaddress.ip_address(host).version == 4:
+            lines.append(f'    meta skuid "xray" ip daddr {host} tcp dport {port} return')
+    lines += [f'    meta skuid "xray" ip daddr {{ {blocked} }} counter drop', '  }', '}']
+    return '\n'.join(lines) + '\n'
 
 
 def build_bundle(cfg, outdir, extra_files):
@@ -689,6 +832,10 @@ def build_bundle(cfg, outdir, extra_files):
     if "reality-xhttp2" in order:
         files["etc/rp/xray-xhttp2.json"] = (xray_client(cfg, "reality-xhttp2").encode(), 0o640)
     files.update(extra_files)
+    if vps2_protect_customer(cfg):
+        path = 'etc/rp/nat.nft'
+        data, mode = files[path]
+        files[path] = (vps2_customer_guard(cfg, order, data.decode()).encode(), mode)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         for name in sorted(files):
@@ -727,6 +874,14 @@ def cmd_render(args):
         put("hy2o.yaml", hy2_server(cfg, True), "/etc/rp/hy2o.yaml", "0640", "root:rp", "restart:rp-hy2o")
     if has_hy2(order):
         put("wg-exit.conf", wg_exit_server(cfg), "/etc/wireguard/wg-exit.conf", "0600", "root:root", "wgexit")
+    client_runtime = hysteria_client_runtime(cfg)
+    if client_runtime:
+        bind = hy2_bind_ip(cfg)
+        for protocol in client_runtime.enabled(cfg):
+            unit = "rp-hy2-client" if protocol == "hy2" else "rp-hy2o-client"
+            name = unit + ".json"
+            put(name, client_runtime.server_config(cfg, protocol, bind), str(client_runtime.RUNTIME / name),
+                "0640", "root:rp-hy2-client", "restart:" + unit)
     sys.stdout.write("\n".join(man) + "\n")
 
 
@@ -814,6 +969,26 @@ def cmd_rpf(args):
     print(0)
 
 
+def save_route_hint(head, peer, path=None):
+    """Тихий режим: запомнить «режим/транспорт» из начала полезной нагрузки UP вместе с uptime VPS-1.
+
+    Принимается только от локального Xray (обратный канал) и от VPS-2 внутри wg-exit. Подсказка
+    не меняет маршрут: rp на VPS-1 сверяет её по управляющему SSH. Ошибки записи пробу не рвут."""
+    found = ROUTE_HINT_RE.match(head)
+    if not found or peer not in ROUTE_HINT_PEERS:
+        return False
+    path = path or ROUTE_HINT_FILE
+    try:
+        with open("/proc/uptime", encoding="ascii") as f:
+            now = int(float(f.read().split()[0]))
+        with open(path + ".new", "w", encoding="ascii") as f:
+            f.write("%d %s\n" % (now, found[1].decode("ascii")))
+        os.replace(path + ".new", path)
+    except (OSError, ValueError, IndexError):
+        return False
+    return True
+
+
 def cmd_echo(args):
     """Эхо-сервер для проб T3: «DN n» — отдать n байт, «UP n» — принять n байт и ответить «OK n»."""
     import asyncio
@@ -831,11 +1006,15 @@ def cmd_echo(args):
                     n -= min(n, len(chunk))
                     await w.drain()
             elif line[0] == "UP":
+                head = b""
                 while n > 0:
                     b = await asyncio.wait_for(r.read(min(n, 65536)), 20)
                     if not b:
                         return
                     n -= len(b)
+                    if len(head) < 64:
+                        head += b[:64 - len(head)]
+                save_route_hint(head, (w.get_extra_info("peername") or ("",))[0])
                 w.write(("OK %s\n" % line[1]).encode())
                 await w.drain()
         except (asyncio.TimeoutError, ConnectionError, OSError):

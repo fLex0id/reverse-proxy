@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # ── Клиенты WG ───────────────────────────────────────────────────────────
 client_names() { awk -F'\t' '!/^#/ && NF>=5 {print $1}' "$CLIENTS" 2>/dev/null; }
+all_client_names() {
+  client_names || return 1
+  client_hy2_names | cut -f1
+}
 cl_restore() { # private, same-filesystem backup; never discard it on restore failure
   local backup=$1
   if ! mv -f -- "$backup" "$CLIENTS"; then
@@ -14,9 +18,10 @@ cl_restore() { # private, same-filesystem backup; never discard it on restore fa
   note "Прежний список клиентов применён"
 }
 cl_show() { # cl_show имя — конфиг и QR
-  local n=${1:-}; mapfile -t _l < <(client_names)
+  local n=${1:-}; local -a _l; mapfile -t _l < <(all_client_names)
   [[ -n $n ]] || pick_from n "Клиент" "${_l[@]}" || { warn "Клиентов нет"; return 1; }
   [[ $n =~ ^[A-Za-z0-9_-]{1,24}$ ]] || { err "Недопустимое имя клиента"; return 1; }
+  if client_hy2_has "$n"; then client_hy2_show "$n"; return; fi
   local conf tmp; conf=$(py client "$n") || return 1
   install -d -m 700 /root/rp-clients || { err "Не удалось создать каталог конфигураций клиентов"; return 1; }
   tmp=$(mktemp /root/rp-clients/.client.XXXXXX) || return 1
@@ -32,9 +37,24 @@ cl_show() { # cl_show имя — конфиг и QR
 }
 cl_add() {
   need_vps1
-  local n=${1:-} ip a b psk backup stage dir
+  local n=${1:-} protocol=${2:-} ip a b psk backup stage dir names
+  local -a protocols
   ask n "Имя клиента" "" '^[A-Za-z0-9_-]{1,24}$' "Латиница, цифры, _ и -, до 24 знаков"
-  client_names | grep -Fxq "$n" && { err "Клиент «$n» уже есть"; return 1; }
+  [[ $n =~ ^[A-Za-z0-9_-]{1,24}$ ]] || return 1
+  names=$(all_client_names) || { err "Не удалось прочитать список клиентов"; return 1; }
+  if grep -Fxq "$n" <<<"$names"; then err "Клиент «$n» уже есть"; return 1; fi
+  read -r -a protocols <<<"$(cf CLIENT_PROTOCOLS wg)"
+  if [[ -z $protocol ]]; then
+    if [[ -t 0 ]]; then
+      pick_from protocol "Протокол клиента" "${protocols[@]}" || return 1
+    elif client_hy2_enabled wg; then
+      protocol=wg
+    else
+      protocol=${protocols[0]:-wg}
+    fi
+  fi
+  client_hy2_enabled "$protocol" || { err "Этот вход отключён. Проверьте rp client protocols."; return 1; }
+  if [[ $protocol != wg ]]; then client_hy2_add "$n" "$protocol"; return; fi
   [[ -f $CLIENTS ]] || { err "Отсутствует файл клиентов $CLIENTS"; return 1; }
   ip=$(py next-ip) || return 1
   read -r a b < <(wg_pair) || return 1
@@ -64,8 +84,11 @@ cl_add() {
 }
 
 cl_del() {
-  need_vps1; local n=${1:-} pub peers backup stage dir; mapfile -t _l < <(client_names)
+  need_vps1; local n=${1:-} pub peers backup stage dir; local -a _l
+  mapfile -t _l < <(all_client_names)
   [[ -n $n ]] || pick_from n "Удалить клиента" "${_l[@]}" || { warn "Клиентов нет"; return 1; }
+  [[ $n =~ ^[A-Za-z0-9_-]{1,24}$ ]] || { err "Недопустимое имя клиента"; return 1; }
+  if client_hy2_has "$n"; then client_hy2_del "$n"; return; fi
   client_names | grep -Fxq "$n" || die "Клиента «$n» нет"
   pub=$(awk -F '\t' -v n="$n" '$1==n {print $3; exit}' "$CLIENTS")
   [[ -n $pub ]] || { err "Публичный ключ клиента $n не найден"; return 1; }
@@ -95,5 +118,11 @@ cl_del() {
 cl_list() {
   need_vps1; local n=0 name ip
   while IFS=$'\t' read -r name _ _ _ ip; do [[ -n $name && $name != \#* ]] || continue; printf '   %-24s %s\n' "$name" "$ip"; n=$((n + 1)); done <"$CLIENTS"
+  local rows
+  rows=$(client_hy2_names) || return 1
+  if [[ -n $rows ]]; then
+    printf '%s\n' "$rows" | awk -F '\t' '{printf "   %-24s %s (%s)\n", $1, $2, $3}'
+    n=$((n + 1))
+  fi
   ((n)) || note "Клиентов нет: rp client add"
 }

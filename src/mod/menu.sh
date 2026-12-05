@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 # ── Меню ─────────────────────────────────────────────────────────────────
 menu_clients() {
-  local c
-  while :; do cls; banner "Клиенты WG" "OpenWrt и другие"; cl_list
-    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 0 "Назад"; mpick c
-    case $c in 1) (lock; cl_add); pause ;; 2) (cl_show); pause ;; 3) (lock; cl_del); pause ;; 0) return ;; *) warn "Введите число от 0 до 3"; sleep 1 ;; esac
+  local c protocols
+  local -a selected
+  while :; do cls; banner "Клиенты" "$(cf CLIENT_PROTOCOLS wg)"; cl_list
+    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 4 "Выбрать протоколы"; mi 0 "Назад"; mpick c
+    case $c in
+      1) (lock; cl_add); pause ;;
+      2) (lock; cl_show); pause ;;
+      3) (lock; cl_del); pause ;;
+      4) protocols=""; ask protocols "Протоколы через пробел (wg hy2 hy2o)" "$(cf CLIENT_PROTOCOLS wg)" '' \
+           "Проверьте список. WireGuard нужен, пока есть клиенты WG." client_protocols_valid
+         read -r -a selected <<<"$protocols"
+         (lock; client_hy2_protocols set "${selected[@]}"); conf_load; pause ;;
+      0) return ;;
+      *) warn "Введите число от 0 до 4"; sleep 1 ;;
+    esac
   done
 }
 menu_ru() {
@@ -44,6 +55,40 @@ menu_tunnel() {
       8) (cmd_transports); pause ;; 9) (lock; cmd_prune); pause ;; 10) (lock; cmd_tunnel select); pause ;; 0) return ;; *) warn "Введите число от 0 до 10"; sleep 1 ;; esac
   done
 }
+menu_teleport() {
+  local c action cert key allowed agent
+  while :; do
+    cls; banner "Teleport" "отдельный административный доступ на TCP/4443"
+    mi 1 "Установить кластер"; mi 2 "Пригласить администратора"; mi 3 "Токен VPS-2"; mi 4 "Статус"
+    mi 5 "Заменить сертификат"; mi 6 "Разрешённые адреса"; mi 7 "Удалить кластер"; mi 0 "Назад"; mpick c
+    case $c in
+      1) (lock; cmd_teleport cluster) ;;
+      2) (lock; cmd_teleport admin) ;;
+      3) (lock; cmd_teleport token) ;;
+      4) (lock; cmd_teleport status) ;;
+      5)
+        cert=; key=
+        ask cert "Путь к fullchain PEM" "" '^/'
+        ask key "Путь к закрытому ключу PEM" "" '^/'
+        (lock; cmd_teleport cert "$cert" "$key") ;;
+      6)
+        action=; allowed=; agent=
+        choose action "Веб-вход Teleport" show "show|Показать список|" \
+          "set|Задать список|включите свой адрес" "all|Открыть для всех|"
+        if [[ $action == set ]]; then
+          ask allowed "IP или сети через запятую" "" '^[0-9A-Fa-f., :/]+$'
+          if yesno "Закрепить или изменить отдельный адрес агента VPS-2?" n; then
+            ask agent "IP VPS-2, который видит кластер, или clear для снятия закрепления" "" '^([0-9A-Fa-f.:]+|clear)$'
+          fi
+        fi
+        (lock; cmd_teleport access "$action" "$allowed" "$agent") ;;
+      7) (lock; cmd_teleport remove) ;;
+      0) return ;;
+      *) warn "Введите число от 0 до 7" ;;
+    esac
+    pause
+  done
+}
 menu_main() {
   local c
   conf_load
@@ -55,7 +100,7 @@ menu_main() {
     conf_load; cls; banner "rp" "VPS-1 · $(cf PUBLIC_IP) · v$SELF_VERSION"
     printf '  Xray %s   WG %s\n' "$(dot_state rp-xray)" "$(dot_state wg-quick@wg0)"
     mhead "Клиенты и туннель"
-    mi 1 "Клиенты WG ›" "$(client_names | wc -l) шт."
+    mi 1 "Клиенты ›" "$(all_client_names | wc -l) шт."
     mi 2 "Туннель к VPS-2 ›" "$(cf TRANSPORT_ORDER)"
     mi 3 "Российские сайты напрямую ›" "$([[ $(cf RU_DIRECT) == 1 ]] && echo вкл || echo выкл)"
     mi 4 "DNS ›" "DoH: $(cf DNS_REMOTE)"
@@ -64,13 +109,13 @@ menu_main() {
     mhead "Обслуживание"
     mi 10 "Обновления (Xray, Hysteria2) >"; mi 11 "Перезапуск"; mi 12 "Удалить rp"
     mi 13 "Сохранить эту версию как команду rp"; mi 14 "Обновить rp из GitHub"
-    mi 15 "Teleport" "установить отдельно от туннеля"; mi 0 "Выход"; mpick c
+    mi 15 "Teleport ›" "отдельно от туннеля"; mi 0 "Выход"; mpick c
     case $c in
       1) menu_clients ;; 2) menu_tunnel ;; 3) menu_ru ;; 4) menu_dns ;;
       5) (lock; cmd_test); pause ;; 6) (lock; cmd_diag_report --fix); pause ;; 7) (cmd_doctor); pause ;; 8) (cmd_status); pause ;; 9) (cmd_logs 60); pause ;;
       10) menu_upd ;; 11) (lock; cmd_restart); pause ;; 12) (lock; cmd_uninstall); pause; [[ -d $STATE ]] || exit 0 ;;   # после удаления меню не нужно
       13) (lock; self_install); pause ;; 14) (lock; self_upgrade); pause ;;
-      15) (lock; cmd_teleport cluster); pause ;;
+      15) menu_teleport ;;
       0) exit 0 ;; *) warn "Введите число от 0 до 15"; sleep 1 ;;
     esac
   done
@@ -97,7 +142,9 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp save                  сохранить запущенную сборку как /usr/local/bin/rp
   rp update                скачать rp.sh из GitHub, установить и выполнить migrate
   VPS-1:
-  rp client add|del|list|show [имя]   клиенты WG (конфиг и QR; QR строит сам скрипт)
+  rp client add [имя] [wg|hy2|hy2o]  добавить клиента, получить профиль и QR
+  rp client del|list|show [имя]       удалить, показать список или профиль
+  rp client protocols [show|set ...]  показать или изменить набор клиентских входов
   rp link [порт]           короткая строка для VPS-2: он сам скачает блок с VPS-1 (одноразовый HTTPS, TTL 30 мин)
   rp block [каталог]       блок для VPS-2 вручную (при большом размере — части с SHA256)
   rp push                  передать блок на VPS-2 по SSH, проверить все T1–T3 (откат через 30 мин)
@@ -108,6 +155,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp transports            транспорты и результаты их проверки на VPS-2
   rp tunnel [status|select|sync|recover ТРАНСПОРТ|auto|reality-xhttp2|reality-xhttp|hy2-wg|hy2o-wg]
                            автоматический режим или фиксация одного транспорта на VPS-2
+  rp failback [status|passive|active|idle]   политика возврата на приоритетный транспорт
   rp prune                 ручное исключение транспортов (по умолчанию НЕТ; сторож пробует все)
   rp dns [show|set СЕРВЕРЫ|ru [IPv4|yandex]|test]  зарубежные DoH и DNS РФ
   rp doctor                версии на обоих концах, выход
@@ -115,7 +163,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp upgrade [check|xray [версия]|hy2 [версия]|ru|self]   Xray, Hysteria2, списки, сам rp.sh (с откатом)
   rp ru update|on|off|proxy ДОМЕН|direct ДОМЕН|del ДОМЕН|status   списки РФ
   rp sni [хост…]           проверка кандидатов SNI/masquerade
-  rp teleport [cluster|admin|token]   отдельно установить и настроить доступ через Teleport
+  rp teleport [cluster|admin|token|status|cert|access]   отдельно установить и настроить доступ через Teleport
   rp apply | status | logs [N] | restart | uninstall
   rp --ascii               текстовое оформление для VNC/SPICE Linux-консоли
   rp version | help

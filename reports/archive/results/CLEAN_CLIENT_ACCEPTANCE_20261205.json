@@ -1,0 +1,391 @@
+{
+  "candidate": "0471eac",
+  "test_revision": "96afec9",
+  "bundle_sha256": "d3cbf1153451a9d41ef96f0f2491146bea619fe42aafb56a4a53589c3ce8c4be",
+  "confirmed_push": "PASS FULL_OK",
+  "physical_tcp_22": {
+    "lab_vps1": "PASS blocked",
+    "lab_debian": "PASS blocked"
+  },
+  "vps1_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+  "matrix": [
+    {
+      "transport": "reality-xhttp2",
+      "protocol": "wg",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "reality-xhttp2",
+      "protocol": "hy2",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "reality-xhttp2",
+      "protocol": "hy2o",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "reality-xhttp",
+      "protocol": "wg",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "reality-xhttp",
+      "protocol": "hy2",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "reality-xhttp",
+      "protocol": "hy2o",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2-wg",
+      "protocol": "wg",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2-wg",
+      "protocol": "hy2",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2-wg",
+      "protocol": "hy2o",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2o-wg",
+      "protocol": "wg",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2o-wg",
+      "protocol": "hy2",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": "hy2o-wg",
+      "protocol": "hy2o",
+      "check": "simultaneous outbound HTTPS by address and name",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": null,
+      "protocol": "hy2",
+      "check": "revoke current session, Salamander stays connected",
+      "result": "PASS",
+      "rc": 35
+    },
+    {
+      "transport": null,
+      "protocol": "hy2o",
+      "check": "temporary credential cleanup",
+      "result": "PASS",
+      "rc": 0
+    },
+    {
+      "transport": null,
+      "protocol": null,
+      "check": "restore starting transport policy",
+      "result": "PASS",
+      "rc": 0
+    }
+  ],
+  "security": {
+    "hy2 denied private listener on both VPS": {
+      "result": "PASS",
+      "detail": 52
+    },
+    "hy2o denied private listener on both VPS": {
+      "result": "PASS",
+      "detail": 52
+    },
+    "wg IPv4 during Xray outage": {
+      "result": "PASS",
+      "detail": 28
+    },
+    "wg IPv6 during Xray outage": {
+      "result": "PASS",
+      "detail": 28
+    },
+    "hy2 IPv4 during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "hy2 IPv6 during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "hy2o IPv4 during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "hy2o IPv6 during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "wg DNS name during Xray outage": {
+      "result": "PASS",
+      "detail": 6
+    },
+    "hy2 DNS name during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "hy2o DNS name during Xray outage": {
+      "result": "PASS",
+      "detail": 97
+    },
+    "VPS-1 WAN during outage": {
+      "result": "PASS",
+      "detail": {
+        "direct_ipv4": false,
+        "plaintext_dns": [],
+        "direct_ipv6": false
+      }
+    },
+    "wg after service restoration": {
+      "result": "PASS",
+      "detail": 0
+    },
+    "hy2 after service restoration": {
+      "result": "PASS",
+      "detail": 0
+    },
+    "hy2o after service restoration": {
+      "result": "PASS",
+      "detail": 0
+    },
+    "hy2o temporary account removed": {
+      "result": "PASS",
+      "detail": 0
+    },
+    "hy2 temporary account removed": {
+      "result": "PASS",
+      "detail": 0
+    },
+    "starting transport policy restored": {
+      "result": "PASS",
+      "detail": 0
+    }
+  },
+  "repeat": {
+    "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "bundle_sha256": "31fb0f40c86290a0bb7c6568d7fe74e576f6308154a7a112a84d1b2397beae1e",
+    "confirmed_push": "PASS FULL_OK",
+    "physical_tcp_22": {
+      "lab_vps1": "PASS timed out",
+      "lab_debian": "PASS timed out"
+    },
+    "vps1_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+    "matrix": [
+      {
+        "transport": "reality-xhttp2",
+        "protocol": "wg",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "reality-xhttp2",
+        "protocol": "hy2",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "reality-xhttp2",
+        "protocol": "hy2o",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "reality-xhttp",
+        "protocol": "wg",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "reality-xhttp",
+        "protocol": "hy2",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "reality-xhttp",
+        "protocol": "hy2o",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2-wg",
+        "protocol": "wg",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2-wg",
+        "protocol": "hy2",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2-wg",
+        "protocol": "hy2o",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2o-wg",
+        "protocol": "wg",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2o-wg",
+        "protocol": "hy2",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": "hy2o-wg",
+        "protocol": "hy2o",
+        "check": "simultaneous outbound HTTPS by address and name",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": null,
+        "protocol": "hy2",
+        "check": "revoke current session, Salamander stays connected",
+        "result": "PASS",
+        "rc": 35
+      },
+      {
+        "transport": null,
+        "protocol": "hy2o",
+        "check": "temporary credential cleanup",
+        "result": "PASS",
+        "rc": 0
+      },
+      {
+        "transport": null,
+        "protocol": null,
+        "check": "restore starting transport policy",
+        "result": "PASS",
+        "rc": 0
+      }
+    ],
+    "security": {
+      "hy2 denied private listener on both VPS": {
+        "result": "PASS",
+        "detail": 52
+      },
+      "hy2o denied private listener on both VPS": {
+        "result": "PASS",
+        "detail": 52
+      },
+      "wg IPv4 during Xray outage": {
+        "result": "PASS",
+        "detail": 28
+      },
+      "wg IPv6 during Xray outage": {
+        "result": "PASS",
+        "detail": 28
+      },
+      "hy2 IPv4 during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "hy2 IPv6 during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "hy2o IPv4 during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "hy2o IPv6 during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "wg DNS name during Xray outage": {
+        "result": "PASS",
+        "detail": 6
+      },
+      "hy2 DNS name during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "hy2o DNS name during Xray outage": {
+        "result": "PASS",
+        "detail": 97
+      },
+      "VPS-1 WAN during outage": {
+        "result": "PASS",
+        "detail": {
+          "direct_ipv4": false,
+          "plaintext_dns": [],
+          "direct_ipv6": false
+        }
+      },
+      "wg after service restoration": {
+        "result": "PASS",
+        "detail": 0
+      },
+      "hy2 after service restoration": {
+        "result": "PASS",
+        "detail": 0
+      },
+      "hy2o after service restoration": {
+        "result": "PASS",
+        "detail": 0
+      },
+      "hy2 temporary account removed": {
+        "result": "PASS",
+        "detail": 0
+      },
+      "hy2o temporary account removed": {
+        "result": "PASS",
+        "detail": 0
+      },
+      "starting transport policy restored": {
+        "result": "PASS",
+        "detail": 0
+      }
+    }
+  }
+}

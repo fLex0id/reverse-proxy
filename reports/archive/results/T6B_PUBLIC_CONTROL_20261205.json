@@ -1,0 +1,22 @@
+{
+  "candidate": "0471eac",
+  "transport": "reality-xhttp2",
+  "check": "T6b HTTPS HEAD to www.instagram.com",
+  "result": "FAIL",
+  "dns": {
+    "vps2_system_resolver": "private IPv4",
+    "wireguard_client_resolver": "public IPv4"
+  },
+  "same_public_ipv4_and_tls_hostname": {
+    "wireguard_client": {"curl_rc": 28, "http": "000"},
+    "vps2_direct": {"curl_rc": 28, "http": "000"},
+    "wireguard_attempt_capture": {
+      "vps1_syn": 0,
+      "vps2_syn": 12,
+      "vps1_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+      "vps2_sha256": "109f3f8d4aebc464a925a89d7a53a97237e67bf135531b5f9e93806f76279cfb"
+    }
+  },
+  "example.net": {"wireguard_client_http": 200, "vps2_direct_http": 200},
+  "conclusion": "The lab cannot reach that public endpoint from VPS-2. The client SYN went through VPS-2; no SYN to that endpoint left VPS-1."
+}

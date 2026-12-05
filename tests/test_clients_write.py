@@ -25,6 +25,7 @@ class ClientWrites(unittest.TestCase):
         script = r'''
 set -uo pipefail
 need_vps1() { :; }; ask() { :; }
+cf() { if [[ $1 == CLIENT_PROTOCOLS ]]; then echo wg; else printf '%s' "${2:-}"; fi; }
 err() { echo "ERROR: $*"; }; warn() { echo "WARN: $*"; }
 ok() { echo "OK: $*"; }; note() { echo "NOTE: $*"; }
 die() { err "$*"; exit 1; }

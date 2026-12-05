@@ -9,7 +9,8 @@ from rp_fixture import SINGLE
 
 ROOT=Path(__file__).resolve().parents[1]
 CASES={'menu_clients':[1,3], 'menu_ru':[1,2,3,4,5], 'menu_dns':[1,2,3,4,5],
-       'menu_upd':[1,2,3,4], 'menu_tunnel':[1,2,3,6,9,10], 'menu_main':[5,6,11,12,13,14,15]}
+       'menu_upd':[1,2,3,4], 'menu_tunnel':[1,2,3,6,9,10], 'menu_main':[5,6,11,12,13,14,15],
+       'menu_teleport':[1,2,3,4,5,6]}
 
 class MenuLocks(unittest.TestCase):
     def check_case(self,menu,choice):
@@ -26,7 +27,12 @@ for name in cls banner mhead mi kv cl_list client_names cmd_status dot_state pau
 done
 ask() { printf -v "$1" '%s' 'example.com'; }
 count=0
-mpick() { count=$((count+1)); if ((count==1)); then printf -v "$1" '%s' "$TEST_CHOICE"; else printf -v "$1" '%s' 0; fi; }
+mpick() {
+  count=$((count+1))
+  if ((count==1)); then printf -v "$1" '%s' "$TEST_CHOICE"
+  elif ((count==2)) && [[ $TEST_MENU == menu_main && $TEST_CHOICE == 15 ]]; then printf -v "$1" '%s' 1
+  else printf -v "$1" '%s' 0; fi
+}
 check_lock() {
   if flock -n "$TEST_LOCK" true; then echo UNLOCKED >>"$TEST_DIR/actions";
   else echo LOCKED >>"$TEST_DIR/actions"; fi

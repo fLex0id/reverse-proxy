@@ -267,9 +267,24 @@ migrate_apply() {
 
 # ── Обновления Xray и Hysteria2 ──────────────────────────────────────────
 # Порядок: ставим на VPS-1 → применяем (проверка конфига новым Xray, откат при сбое) → передаём на VPS-2 с таймером отката.
-upg_list() { # upg_list xray|hy2 → «текущая» + последние стабильные
-  local cur n; case $1 in xray) cur=$(cf XRAY_VER); n=$(gh_tags XTLS/Xray-core v 6) ;; hy2) cur=$(cf HY2_VER); n=$(gh_tags apernet/hysteria app/v 6) ;; esac
-  [[ -n $n ]] || return 1; printf '%s\n' "$n"
+upg_accepted() {
+  local maximum
+  case $1 in xray) maximum=$XRAY_PINNED ;; hy2) maximum=$HY2_PINNED ;; *) return 2 ;; esac
+  [[ $2 =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ $(printf '%s\n' "$maximum" "$2" | LC_ALL=C sort -V | tail -1) == "$maximum" ]]
+}
+upg_list() {
+  local result version
+  local -a accepted=()
+  case $1 in
+    xray) result=$(gh_tags XTLS/Xray-core v 6) || result=; accepted=("$XRAY_PINNED") ;;
+    hy2) result=$(gh_tags apernet/hysteria app/v 6) || result=; accepted=("$HY2_PINNED") ;;
+    *) return 2 ;;
+  esac
+  while IFS= read -r version; do
+    if [[ $version != "${accepted[0]}" ]] && upg_accepted "$1" "$version"; then accepted+=("$version"); fi
+  done <<<"$result"
+  printf '%s\n' "${accepted[@]}"
 }
 cmd_upgrade() {
   need_vps1; local what=${1:-check} ver=${2:-} cur list v
@@ -290,6 +305,7 @@ cmd_upgrade() {
       fi
       [[ $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Версия вида 1.2.3"
       [[ $ver == "$cur" ]] && { ok "$label $ver уже установлен"; return 0; }
+      upg_accepted "$what" "$ver" || die "$label $ver пока не прошёл приёмку на двух VPS. Сохранена текущая версия $cur."
       yesno "Обновить $label $cur → $ver (VPS-1, затем VPS-2 с откатом)?" y || return 0
       cp -p "$bin" "$bin.old" 2>/dev/null; local bk; bk=$(mktemp "$STATE/conf.XXXXXX"); cp -p "$CONF" "$bk"
       if [[ $what == xray ]]; then run "Xray $ver" xray_install "$ver"; else run "Hysteria2 $ver" hy2_install "$ver"; fi || { mv -f "$bin.old" "$bin" 2>/dev/null; cp -p "$bk" "$CONF"; rm -f "$bk"; conf_load; die "Не установилось; прежняя версия на месте"; }
