@@ -69,9 +69,14 @@ sha256sum /usr/local/bin/rp /usr/local/bin/xray /usr/local/bin/hysteria \
 for f in /etc/rp/xray-*.json /etc/rp/hy2*.yaml /etc/rp/rp-wg.conf; do
   if test -f "$f"; then sha256sum "$f"; fi
 done"""
+    teleport = """
+if binary=$(command -v teleport); then sha256sum "$binary"; fi
+for f in /etc/teleport.yaml /etc/teleport/rp-acl.nft; do
+  if test -f "$f"; then sha256sum "$f"; fi
+done"""
     values = []
     for host, cmd in ((lab1, first), (lab2, second)):
-        rc, value = remote(host, cmd)
+        rc, value = remote(host, cmd + teleport)
         if rc or not value.strip():
             return None
         values.append(value)
