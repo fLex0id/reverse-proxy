@@ -10,7 +10,7 @@ import shlex
 import subprocess
 import time
 
-from client_ingress_matrix import CLIENTS, HTTPS, SSH, prepare_client, probe, remote
+from client_ingress_matrix import CLIENTS, HTTPS, SSH, prepare_client, probe, remote, transport_state
 
 
 IPV6 = '2606:4700:4700::1111'
@@ -35,7 +35,8 @@ def main():
 
     nonce = secrets.token_hex(4)
     remote(args.client, ['test', '-x', args.hysteria])
-    vps2('grep -Fxq auto /var/lib/rp/mode')
+    if transport_state(args.lab1).get('mode') != 'auto':
+        raise SystemExit('Fixture expects automatic transport selection')
     remote(args.lab1, ['systemctl', 'is-active', '--quiet', 'rp-xray'])
     remote(args.lab1, ['systemctl', 'is-active', '--quiet', 'rp-route-sync.timer'])
     folder = remote(args.client, ['mktemp', '-d', '/root/rp-ingress-security.XXXXXXXX']).stdout.decode().strip()

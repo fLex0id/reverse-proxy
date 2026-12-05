@@ -23,6 +23,11 @@ def remote(host, argv, *, timeout=60, data=None, check=True):
     return subprocess.run([*SSH, host, command], input=data, capture_output=True, timeout=timeout, check=check)
 
 
+def transport_state(lab1):
+    status = remote(lab1, ['rp', 'ssh', 'rp mode status']).stdout.decode().splitlines()
+    return dict(line.split('=', 1) for line in status if '=' in line)
+
+
 def curl(protocol, url):
     route = (['ip', 'netns', 'exec', 'rp-lab-client'] if protocol == 'wg' else [])
     proxy = (['--noproxy', '*'] if protocol == 'wg' else
@@ -76,8 +81,9 @@ def main():
     remote(args.client, ['test', '-x', args.hysteria])
     remote(args.client, ['ip', 'netns', 'exec', 'rp-lab-client', 'ip', 'link', 'show', 'wg0'])
     remote(args.lab1, 'rp ssh true && systemctl is-active --quiet rp-hy2-client && systemctl is-active --quiet rp-hy2o-client')
-    former_mode = remote(args.lab1, 'rp ssh cat /var/lib/rp/mode').stdout.decode().strip()
-    former_transport = remote(args.lab1, 'rp ssh cat /var/lib/rp/active').stdout.decode().strip()
+    state = transport_state(args.lab1)
+    former_mode = state.get('mode', '')
+    former_transport = state.get('active', '')
     if former_transport not in TRANSPORTS or former_mode not in ('auto', f'manual:{former_transport}'):
         raise SystemExit('Existing transport state could not be established; no changes made')
     nonce = secrets.token_hex(4)
