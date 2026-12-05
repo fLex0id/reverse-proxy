@@ -18,5 +18,5 @@ results. The full lab.12 network run is the entry whose source is
 `BACKUP_VALIDATION.json` records checks performed while preparing this backup.
 Those checks do not deploy software or run laboratory network experiments.
 
-The project's verdict remains **NOT_READY**. Clean-install acceptance and the
-unchanged six-hour soak are still outstanding.
+See [STATUS.md](../../STATUS.md) for the current verdict, the build under test,
+and the checks that remain open.
