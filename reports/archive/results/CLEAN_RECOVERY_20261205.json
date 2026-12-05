@@ -1,0 +1,173 @@
+{
+  "candidate": "0471eac",
+  "observation": "Elapsed from scheduling each temporary lab block, including three seconds before it was applied",
+  "recovery": {
+    "measurements": {
+      "hy2o-wg": {
+        "seconds": [
+          44.961,
+          55.7,
+          59.663
+        ],
+        "median_s": 55.7,
+        "worst_s": 59.663
+      },
+      "hy2-wg": {
+        "seconds": [
+          38.485,
+          51.333,
+          51.34
+        ],
+        "median_s": 51.333,
+        "worst_s": 51.34
+      },
+      "reality-xhttp2": {
+        "seconds": [
+          50.31,
+          51.567,
+          55.274
+        ],
+        "median_s": 51.567,
+        "worst_s": 55.274
+      },
+      "reality-xhttp": {
+        "seconds": [
+          29.591,
+          36.439,
+          40.446
+        ],
+        "median_s": 36.439,
+        "worst_s": 40.446
+      }
+    },
+    "guide_s": 120,
+    "trials": [
+      {
+        "transport": "reality-xhttp2",
+        "trial": 1,
+        "result": "PASS",
+        "from": "reality-xhttp2",
+        "to": "reality-xhttp",
+        "seconds": 50.31,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "reality-xhttp2",
+        "trial": 2,
+        "result": "PASS",
+        "from": "reality-xhttp2",
+        "to": "reality-xhttp",
+        "seconds": 51.567,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "reality-xhttp2",
+        "trial": 3,
+        "result": "PASS",
+        "from": "reality-xhttp2",
+        "to": "reality-xhttp",
+        "seconds": 55.274,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "reality-xhttp",
+        "trial": 1,
+        "result": "PASS",
+        "from": "reality-xhttp",
+        "to": "hy2-wg",
+        "seconds": 40.446,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "reality-xhttp",
+        "trial": 2,
+        "result": "PASS",
+        "from": "reality-xhttp",
+        "to": "hy2-wg",
+        "seconds": 29.591,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "reality-xhttp",
+        "trial": 3,
+        "result": "PASS",
+        "from": "reality-xhttp",
+        "to": "hy2-wg",
+        "seconds": 36.439,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2-wg",
+        "trial": 1,
+        "result": "PASS",
+        "from": "hy2-wg",
+        "to": "hy2o-wg",
+        "seconds": 38.485,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2-wg",
+        "trial": 2,
+        "result": "PASS",
+        "from": "hy2-wg",
+        "to": "reality-xhttp2",
+        "seconds": 51.34,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2-wg",
+        "trial": 3,
+        "result": "PASS",
+        "from": "hy2-wg",
+        "to": "reality-xhttp2",
+        "seconds": 51.333,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2o-wg",
+        "trial": 1,
+        "result": "PASS",
+        "from": "hy2o-wg",
+        "to": "reality-xhttp2",
+        "seconds": 55.7,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2o-wg",
+        "trial": 2,
+        "result": "PASS",
+        "from": "hy2o-wg",
+        "to": "reality-xhttp2",
+        "seconds": 44.961,
+        "drop_verified": true,
+        "over_guide": false
+      },
+      {
+        "transport": "hy2o-wg",
+        "trial": 3,
+        "result": "PASS",
+        "from": "hy2o-wg",
+        "to": "reality-xhttp2",
+        "seconds": 59.663,
+        "drop_verified": true,
+        "over_guide": false
+      }
+    ]
+  },
+  "idle": {
+    "result": "PASS",
+    "configured_seconds": 120,
+    "successful_busy_https_probes": 36,
+    "return_seconds": 149.25
+  }
+}
