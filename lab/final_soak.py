@@ -60,7 +60,8 @@ sha256sum /usr/local/bin/rp /usr/local/bin/xray /usr/local/bin/hysteria \
   /usr/local/lib/rp/rp.py /etc/rp/rp.conf /etc/rp/xray.json /etc/rp/rp.nft
 release=$(sed -n 's/^RP_RELEASE_ID="\\([a-f0-9]*\\)"$/\\1/p' /usr/local/bin/rp)
 if test -n "$release"; then find "/usr/local/lib/rp/releases/$release" -type f -print0 | sort -z | xargs -0 -r sha256sum; fi
-for f in /usr/local/lib/rp/client_hy2.py /etc/rp-hy2-client/rp-hy2*-client.json; do
+for f in /usr/local/lib/rp/client_hy2.py /etc/rp/clients.tsv /etc/rp-hy2-client/clients.json \
+  /etc/rp-hy2-client/rp-hy2*-client.json /var/lib/rp/assets/geo{ip,site}.dat; do
   if test -f "$f"; then sha256sum "$f"; fi
 done"""
     second = """set -euo pipefail
