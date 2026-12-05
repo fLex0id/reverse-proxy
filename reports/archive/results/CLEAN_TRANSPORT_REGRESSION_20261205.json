@@ -1,0 +1,180 @@
+{
+  "candidate": "0471eac",
+  "tests": {
+    "hy2-wg": {
+      "t1_t8": "PASS",
+      "t6b": "FAIL",
+      "t1_t3": "PASS",
+      "t3_complete_roundtrips": 30,
+      "restart_vps1": "PASS",
+      "restart_vps2": "PASS",
+      "dns": {
+        "checks": 192,
+        "results": "PASS",
+        "authorized_russian_control_names_on_vps1": [
+          "gosuslugi.ru",
+          "ozon.ru",
+          "sberbank.ru"
+        ],
+        "foreign_control_names_on_vps1": 0,
+        "control_names_seen_on_client": 8,
+        "plaintext_control_names_on_vps2": 0,
+        "capture_review": "PASS",
+        "capture_sha256": {
+          "lab1": "b828c953301512125b4dc53bc628968bab9dece8c1083676b90502b3cac76b1a",
+          "lab2": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+          "client": "a37c7ba835722bef9a9cc2423624d7c8d03f0aa0583db6652c773648a1f4e777"
+        }
+      },
+      "dns_same_source_port": "PASS",
+      "applications": {
+        "http": "PASS",
+        "https": "PASS",
+        "doh": "PASS",
+        "http3": "PASS",
+        "dot": "PASS",
+        "stun": "FAIL",
+        "stun-cloudflare": "PASS",
+        "ipv6": "PASS"
+      },
+      "application_capture_sha256": {
+        "lab1": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+        "lab2": "3abaddc4ce48dc44efba2ffc6502543e84b8dffa17b6c53f20c66cfd9ef2c9f4",
+        "client": "96ee033cce830c87c5d5ac944885b26f8badac9c57f436acefbf63f87815e5a9"
+      },
+      "kernel_reset": "PASS"
+    },
+    "hy2o-wg": {
+      "t1_t8": "PASS",
+      "t6b": "FAIL",
+      "t1_t3": "PASS",
+      "t3_complete_roundtrips": 30,
+      "restart_vps1": "PASS",
+      "restart_vps2": "PASS",
+      "dns": {
+        "checks": 192,
+        "results": "PASS",
+        "authorized_russian_control_names_on_vps1": [
+          "gosuslugi.ru",
+          "ozon.ru",
+          "sberbank.ru"
+        ],
+        "foreign_control_names_on_vps1": 0,
+        "control_names_seen_on_client": 8,
+        "plaintext_control_names_on_vps2": 0,
+        "capture_review": "PASS",
+        "capture_sha256": {
+          "lab1": "7ef08a3c6784e6b89cf6c771f55b48a9c5abedb724d66f6873ec90e07d875411",
+          "lab2": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+          "client": "f15a991c72969695e13c4252c0d3f8c7400c836183961a8990d4b5b661e6a569"
+        }
+      },
+      "dns_same_source_port": "PASS",
+      "applications": {
+        "http": "PASS",
+        "https": "PASS",
+        "doh": "PASS",
+        "http3": "PASS",
+        "dot": "PASS",
+        "stun": "FAIL",
+        "stun-cloudflare": "PASS",
+        "ipv6": "PASS"
+      },
+      "application_capture_sha256": {
+        "lab1": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+        "lab2": "b3f443322e131b7398c0d1306f86435ab212dfb60b21dc949349ee56cab2bbef",
+        "client": "136b27cdfd5cdd4c411b2924f0660d85dac91501ba290e26e59a7a4aabb75056"
+      },
+      "kernel_reset": "PASS"
+    },
+    "reality-xhttp": {
+      "t1_t8": "PASS",
+      "t6b": "FAIL",
+      "t1_t3": "PASS",
+      "t3_complete_roundtrips": 30,
+      "restart_vps1": "PASS",
+      "restart_vps2": "PASS",
+      "dns": {
+        "checks": 192,
+        "results": "PASS",
+        "authorized_russian_control_names_on_vps1": [
+          "gosuslugi.ru",
+          "ozon.ru",
+          "sberbank.ru"
+        ],
+        "foreign_control_names_on_vps1": 0,
+        "control_names_seen_on_client": 8,
+        "plaintext_control_names_on_vps2": 0,
+        "capture_review": "PASS",
+        "capture_sha256": {
+          "lab1": "d3e4aa48923d708a7057f5c52e911e7b8ace1d9b17e05e16cb30e53f0059dead",
+          "lab2": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+          "client": "2c35a494d780d6c9562e01854f435d6ed691062cba1e8313a46869c70c5ef9d7"
+        }
+      },
+      "dns_same_source_port": "PASS",
+      "applications": {
+        "http": "PASS",
+        "https": "PASS",
+        "doh": "PASS",
+        "http3": "PASS",
+        "dot": "PASS",
+        "stun": "FAIL",
+        "stun-cloudflare": "PASS",
+        "ipv6": "PASS"
+      },
+      "application_capture_sha256": {
+        "lab1": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+        "lab2": "b637ebb787ad22eafd0c12c65e1400d51b5be0066073a05af1a7f29010f92b30",
+        "client": "366296c5ba7b5a89b00010d34d8a577360fbcd5154aec40aaff4be319c51a651"
+      },
+      "kernel_reset": "NOT_APPLICABLE"
+    },
+    "reality-xhttp2": {
+      "t1_t8": "PASS",
+      "t6b": "FAIL",
+      "t1_t3": "PASS",
+      "t3_complete_roundtrips": 30,
+      "restart_vps1": "PASS",
+      "restart_vps2": "PASS",
+      "dns": {
+        "checks": 192,
+        "results": "PASS",
+        "authorized_russian_control_names_on_vps1": [
+          "gosuslugi.ru",
+          "ozon.ru",
+          "sberbank.ru"
+        ],
+        "foreign_control_names_on_vps1": 0,
+        "control_names_seen_on_client": 8,
+        "plaintext_control_names_on_vps2": 0,
+        "capture_review": "PASS",
+        "capture_sha256": {
+          "lab1": "71c47e51e4b7d677b2100a0061acddd68622283d8853c456df6a173f3855a69c",
+          "lab2": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+          "client": "60ce5d20a4390c231ad91209a665e5293df2494358565fd7072c372d833bf8c4"
+        }
+      },
+      "dns_same_source_port": "PASS",
+      "applications": {
+        "http": "PASS",
+        "https": "PASS",
+        "doh": "PASS",
+        "http3": "PASS",
+        "dot": "PASS",
+        "stun": "FAIL",
+        "stun-cloudflare": "PASS",
+        "ipv6": "PASS"
+      },
+      "application_capture_sha256": {
+        "lab1": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+        "lab2": "d433f1585e867d2375f41c78ab0d19704e449b356b58f37ad7e7e6c82ef9e51c",
+        "client": "1da72d7f759ca3a63f8313e39722c1e6788f7b4fae000a902e53aa91c53b573e"
+      },
+      "kernel_reset": "NOT_APPLICABLE"
+    }
+  },
+  "final_auto": "PASS",
+  "direct_google_stun_on_same_port_and_ipv4_vps2": "FAIL: timeout",
+  "direct_instagram_on_same_public_ipv4_vps2": "FAIL: timeout"
+}
