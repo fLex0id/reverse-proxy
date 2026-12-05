@@ -1,0 +1,17 @@
+{
+  "original_candidate": "0471eac",
+  "corrected_candidate": "c0fd015",
+  "signed_repository_cluster_first": "PASS 19.0.1 to 19.0.2",
+  "older_agent_after_cluster_update": "PASS 19.0.1 with the 19.0.2 cluster",
+  "newer_agent_version_guard": "PASS guard rejected 19.0.2 above 19.0.1",
+  "first_reenrollment": "FAIL RPM removal left a stock unowned systemd service unit; the installer detected it",
+  "residual_unit_sha256": "c06fc20ec16d0bbce2419b51d9cb560e19e59bfa553dd7ae9126b06831873091",
+  "uninstall_safety_test": "PASS only an inactive, unowned and fully matching stock unit is deleted",
+  "agent_disconnect_and_existing_reconnect": "PASS",
+  "agent_remove_with_client_https": "PASS",
+  "fresh_agent_cli_token_registration": "PASS 19.0.2, versionlock and token-file mode 0600 verified",
+  "cluster_remove_with_service_ssh": "PASS",
+  "first_archive_restore_fixture": "FAIL RPM skeleton made directory copy nested; expected administrator count exposed the problem",
+  "restore_to_exact_directory": "PASS existing administrator, certificate, firewall configuration and new Teleport sessions to both VPS",
+  "browser_mfa": "NOT_TESTED"
+}
