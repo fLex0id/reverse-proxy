@@ -1,0 +1,20 @@
+{
+  "candidate": "0471eac",
+  "reboots": {
+    "vps1": {"result": "PASS", "failed_client_probes": 14, "first_failed_to_first_success_seconds": 54},
+    "vps2": {"result": "PASS", "failed_client_probes": 11, "first_failed_to_first_success_seconds": 24}
+  },
+  "enospc": {
+    "result": "PASS",
+    "scope": "real ENOSPC in a separate transaction tmpfs",
+    "rollback": "ROLLED_BACK, previous config byte-identical, watcher and useful transfer healthy"
+  },
+  "github_unavailable": {"result": "PASS", "detail": "update failed explicitly; installed binary, configuration and client list unchanged"},
+  "doh_unavailable": {
+    "result": "PASS",
+    "detail": "verified block of all configured DoH addresses; client DNS failed closed, no plaintext marker on either uplink, DNS recovered",
+    "vps1_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea",
+    "vps2_capture_sha256": "704e5e5b3234433c01fcfd1b20a306e77e985038120492dc53965c3edd38a4ea"
+  },
+  "clock_skew": {"result": "PASS", "vps2_offset_seconds": 300, "detail": "manual pin preserved, clock restored by timer, client HTTPS restored"}
+}
