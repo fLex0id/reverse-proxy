@@ -1,0 +1,14 @@
+{
+  "candidate": "0471eac",
+  "baseline": "v1.2.9-lab.23",
+  "baseline_commit": "8aebd7d6a41b5ff30f305d4e835d728489b9cdda",
+  "baseline_script_sha256": "2d6e6d7962c4d02a9c8f0b39a463265efd8419d29dec9a2accf00b6e722a5095",
+  "clean_legacy_roles": "PASS",
+  "working_legacy_wireguard_profile": "PASS",
+  "legacy_update_command": "rp update with the compatibility bootstrap and the checksum-verified lab mirror",
+  "vps1_migration": "PASS COMMITTED",
+  "vps2_push": "PASS FULL_OK and confirmed",
+  "unchanged_sha256": ["client list", "exported WireGuard profile", "Hysteria private key", "Hysteria certificate", "service SSH private key"],
+  "same_client_https_after_vps1_update_and_vps2_push": "PASS",
+  "working_candidate_restored_after_experiment": "PASS"
+}
