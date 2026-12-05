@@ -285,6 +285,40 @@ cmd_teleport remove
             self.assertFalse(config.exists())
             self.assertEqual((root / 'etc/rp/rp.conf').read_text(), 'rp fixture\n')
 
+    def test_teleport_rpm_removal_cleans_only_the_inactive_unowned_stock_unit(self):
+        if os.geteuid() != 0:
+            self.skipTest("проверка принадлежности файла root требует root")
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            unit = root / "teleport.service"
+            source = (ROOT / "src/integrations/teleport-maintenance.sh").read_text()
+            source = source.replace("/usr/lib/systemd/system/teleport.service", str(unit))
+            helper = root / "maintenance.sh"
+            helper.write_text(source)
+            script = r'''
+source "$1"
+rpm() { [[ $RPM_OWNS_UNIT == yes ]]; }
+systemctl() { [[ $1 == daemon-reload || $UNIT_ACTIVE == yes ]]; }
+sha256sum() {
+  if [[ $UNIT_CONTENT == stock ]]; then
+    printf 'c06fc20ec16d0bbce2419b51d9cb560e19e59bfa553dd7ae9126b06831873091  %s\n' "$2"
+  else
+    command sha256sum "$@"
+  fi
+}
+teleport_remove_generated_service
+'''
+            for content, owned, running, remains, status in (
+                ("stock", "no", "no", False, 0), ("custom", "no", "no", True, 0),
+                ("stock", "yes", "no", True, 0), ("stock", "no", "yes", True, 1),
+            ):
+                with self.subTest(content=content, owned=owned, running=running):
+                    unit.write_text(content)
+                    unit.chmod(0o644)
+                    result = invoke(script, helper, UNIT_CONTENT=content, RPM_OWNS_UNIT=owned, UNIT_ACTIVE=running)
+                    self.assertEqual(result.returncode, status, result.stderr)
+                    self.assertEqual(unit.exists(), remains)
+
     def test_check_missing_ss_is_irrelevant_without_teleport(self):
         result = invoke(r'''
 source "$1"

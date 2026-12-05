@@ -298,6 +298,19 @@ assert not any(len(child) for child in root)
 TP_POLICY
 }
 
+teleport_remove_generated_service() {
+  local unit=/usr/lib/systemd/system/teleport.service checksum
+  # The signed Teleport 19.0.1 and 19.0.2 packages generate this unit outside
+  # the RPM manifest. Their uninstall hook can leave it behind after unlinking
+  # the binary. Match the complete file and leave modified or owned units alone.
+  [[ -f $unit && ! -L $unit && $(stat -c '%u:%a' "$unit") == 0:644 ]] || return 0
+  rpm -qf "$unit" >/dev/null 2>&1 && return 0
+  checksum=$(sha256sum -- "$unit") || return 1
+  [[ ${checksum%% *} == c06fc20ec16d0bbce2419b51d9cb560e19e59bfa553dd7ae9126b06831873091 ]] || return 0
+  if systemctl is-active --quiet teleport.service; then return 1; fi
+  rm -f -- "$unit" && systemctl daemon-reload
+}
+
 teleport_cluster_remove() (
   teleport_cluster_owned && teleport_cluster_policy_owned || {
     err "Конфигурация кластера или файрвола отличается от установки rp. Удаление отменено."
@@ -351,6 +364,7 @@ teleport_cluster_remove() (
     fi
   fi
   if rpm -q teleport >/dev/null 2>&1; then rpm -e teleport || return 1; fi
+  teleport_remove_generated_service || return 1
   for path in "$cert_timer" "$cert_unit" "$cert_check" "$acl" "$acl_unit" "$dropin" \
       /etc/teleport/rp-certificates /etc/teleport.yaml /var/lib/teleport /var/lib/teleport-rp; do
     if [[ -e $path ]]; then mv -T -- "$path" "$archive/${path##*/}" || return 1; fi

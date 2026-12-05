@@ -31,6 +31,8 @@
 - Keep an explicitly registered agent address in the Teleport source allowlist
   when the operator changes the web login addresses.
 - Document the one-hour lifetime and possible reuse of Teleport enrollment tokens.
+- Remove the exact unowned stock Teleport service unit left behind by the
+  signed RPM when removing an rp-managed cluster or agent.
 - Add an experimental opt-in quiet route mode for an already confirmed
   primary transport. Keep full polling in manual and failback scenarios.
 - Add idle-aware priority return using a counter of inner client IP packets and

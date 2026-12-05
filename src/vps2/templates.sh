@@ -36,7 +36,8 @@ EOS
     declare -f rp_transliterate ui_printf ok note warn err die run ask yesno cf fetch need_root os_check
     declare -f teleport_config_fields teleport_ping_version teleport_version_allowed teleport_status \
       teleport_domain_ok teleport_existing_guard teleport_time_check teleport_check_ports \
-      teleport_install_package teleport_agent_config teleport_agent_owned teleport_agent_control cmd_teleport
+      teleport_install_package teleport_agent_config teleport_agent_owned teleport_remove_generated_service \
+      teleport_agent_control cmd_teleport
     printf '%s\n' 'need_root' 'case ${1:-status} in' '  status)' \
       '    teleport_agent_owned 2>/dev/null || die "Агент Teleport не установлен через rp."' \
       '    teleport_status agent ;;' '  agent|disconnect|remove) cmd_teleport "$1" ;;' \

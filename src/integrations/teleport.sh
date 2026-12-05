@@ -204,6 +204,7 @@ teleport_agent_control() {
       yesno "Удалить агент, его пакет и его локальную регистрацию на VPS-2?" n || return 0
       version=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' teleport) || return 1
       systemctl disable --now teleport && rpm -e teleport || return 1
+      teleport_remove_generated_service || return 1
       dnf -y versionlock delete "teleport-$version" || warn "Снимите оставшееся закрепление DNF командой dnf versionlock delete teleport."
       rm -f -- /etc/teleport/join-token /etc/teleport.yaml /var/lib/teleport-rp/role &&
         rm -rf -- /var/lib/teleport || return 1
