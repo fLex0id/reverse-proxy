@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Install the pinned Teleport package only from the verified fLex0id DNF
+  repository, shared by the optional cluster and agent.
 - Add opt-in UDP port hopping to the Hysteria2 and Salamander client listeners
   on VPS-1. Keep the existing listener ports and client credentials.
 

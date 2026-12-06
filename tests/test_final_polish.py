@@ -150,6 +150,32 @@ class TeleportMaintenance(unittest.TestCase):
                 result = self.run_helper("teleport_version_allowed", agent, cluster)
                 self.assertEqual(result.returncode == 0, permitted, result.stderr)
 
+    def test_unverified_repo_installer_is_never_run(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = invoke(r'''
+source "$1"
+fetch() { printf 'unexpected bytes\n' >"$2"; }
+run() { printf 'unexpected command\n'; }
+err() { printf '%s\n' "$*" >&2; }
+teleport_install_package "$2" 19.0.2
+''', ROOT / "src/integrations/teleport.sh", directory)
+            self.assertEqual(result.returncode, 1)
+            self.assertEqual(result.stdout, "")
+            self.assertIn("проверенный установщик", result.stderr)
+
+    def test_verified_repo_scopes_the_package_selection(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = invoke(r'''
+source "$1"
+fetch() { : >"$2"; }
+sha256sum() { cat >/dev/null; }
+run() { shift; printf '%s\n' "$*"; }
+teleport_install_package "$2" 19.0.2
+''', ROOT / "src/integrations/teleport.sh", directory)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("TELEPORT_REPO_EXPECTED_FPR=95AB1A0D022288C96B135E395D6220FDB9C74356", result.stdout)
+            self.assertIn("dnf -y repository-packages flex0id-teleport install teleport-19.0.2", result.stdout)
+
     def test_unhealthy_https_is_a_real_failure(self):
         result = invoke(r'''
 source "$1"

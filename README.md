@@ -243,7 +243,8 @@ exec /usr/local/bin/rp teleport cert "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_
 
 ### Обновление Teleport
 
-Сначала обновите Teleport на VPS-1 командой `sudo dnf upgrade teleport` и
+Сначала обновите Teleport на VPS-1 командой
+`sudo dnf repository-packages flex0id-teleport upgrade teleport` и
 проверьте `sudo rp teleport status`. На VPS-2 новые установки фиксируют пакет
 через DNF versionlock. Для старого агента добавьте защиту командами
 `sudo dnf install 'dnf-command(versionlock)'` и `sudo dnf versionlock add teleport`.
@@ -256,10 +257,16 @@ exec /usr/local/bin/rp teleport cert "$RENEWED_LINEAGE/fullchain.pem" "$RENEWED_
 version=$(sudo rp teleport status | sed -n 's/^Версия работающего кластера  //p')
 if [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] &&
    sudo dnf versionlock add "teleport-$version" &&
-   sudo dnf upgrade "teleport-$version"; then
+   sudo dnf repository-packages flex0id-teleport upgrade "teleport-$version"; then
   sudo rp teleport status
 fi
 ```
+
+Для кластера и агента используется один подписанный репозиторий. При
+первой установке `rp` сверяет SHA-256 закреплённого установщика и передаёт
+ему ожидаемый отпечаток ключа. DNF проверяет подпись индекса и контрольную
+сумму выбранного RPM. Если требуемой версии нет в репозитории владельца,
+установка завершится ошибкой. `rp` запускает установку только по явной команде.
 
 Если требуется снять защиту вручную, команда `sudo dnf versionlock delete teleport`
 удаляет все ограничения версий для Teleport на этой машине.

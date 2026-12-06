@@ -66,7 +66,8 @@ teleport_install_package() {
       return 1
     }
   run "Проверка GPG и настройка репозитория Teleport" env TELEPORT_REPO_EXPECTED_FPR="$fingerprint"     bash "$dir/install-repo.sh" || return 1
-  run "Установка Teleport $version" dnf -y install "teleport-$version" --setopt=flex0id-teleport.priority=1
+  run "Установка Teleport $version из подписанного репозитория fLex0id" \
+    dnf -y repository-packages flex0id-teleport install "teleport-$version"
 }
 
 teleport_open_port() {
