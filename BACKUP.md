@@ -125,7 +125,7 @@ PY
 
    ```bash
    sha256sum --check --strict SHA256SUMS
-   dnf install "teleport-$(cat teleport-version.txt)"
+   dnf repository-packages flex0id-teleport install "teleport-$(cat teleport-version.txt)"
    systemctl stop teleport
    tar -xzf teleport.tgz -C /
    ```
