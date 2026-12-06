@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.9-rc.3 (candidate, NOT_READY)
+
+- Confirm the exit on the same HTTPS endpoint through SOCKS and from VPS-2.
+  Let a second reflector corroborate the saved fingerprint if the primary
+  reflector is unavailable or both its paths agree on a different IP. A
+  demonstrated path mismatch fails verification before any fallback.
+
 ## 1.2.9-rc.2 (candidate, NOT_READY)
 
 - Report a rejected Hysteria2 Port Hopping range without an internal traceback.

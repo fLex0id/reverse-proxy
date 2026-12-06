@@ -1,26 +1,63 @@
 #!/usr/bin/env bash
+egress_public_ipv4() {
+  python3 -I -c 'import ipaddress,sys
+try:
+    address = ipaddress.IPv4Address(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(not address.is_global or address.is_multicast)' "$1"
+}
+
+# 1: a probe is unavailable, 2: the same endpoint observed different exits.
 egress_same_endpoint() {
-  local endpoint reference actual result
-  # Different resolvers can select different IPs for the same service. Compare
-  # the same TLS endpoint on both paths without changing the saved fingerprint.
-  result=$(RP_READ_RETRIES=1 vps2_read 'set -uo pipefail
+  local endpoint reference actual result url
+  case $1 in
+    ipify)
+      # Use the same HTTPS destination even if the two resolvers select different backends.
+      result=$(RP_READ_RETRIES=1 vps2_read 'set -uo pipefail
     address=$(getent ahostsv4 api.ipify.org | awk '\''NR==1 {ip=$1} END {print ip}'\'') || exit 1
-    python3 -I -c '\''import ipaddress,sys; sys.exit(not ipaddress.IPv4Address(sys.argv[1]).is_global)'\'' "$address" || exit 1
-    public_ip=$(curl -4fsS --noproxy "*" -m 6 --resolve "api.ipify.org:443:$address" https://api.ipify.org) || exit 1
+    python3 -I -c '\''import ipaddress,sys; a=ipaddress.IPv4Address(sys.argv[1]); sys.exit(not a.is_global or a.is_multicast)'\'' "$address" || exit 1
+    public_ip=$(curl -q -4fsS --noproxy "*" -m 6 --resolve "api.ipify.org:443:$address" https://api.ipify.org) || exit 1
     printf "%s %s\n" "$address" "$public_ip"') || return 1
-  read -r endpoint reference <<<"$result"
-  [[ $endpoint =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $reference =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] || return 1
-  actual=$(sx -m 6 --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return 1
-  [[ $actual == "$reference" ]] || return 1
+      [[ $result != *$'\n'* ]] || return 1
+      read -r endpoint reference <<<"$result"
+      egress_public_ipv4 "$endpoint" || return 1
+      actual=$(sx -m 6 --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return 1 ;;
+    cloudflare)
+      url=https://1.1.1.1/cdn-cgi/trace
+      reference=$(RP_READ_RETRIES=1 vps2_read "curl -q -4fsS --noproxy '*' -m 6 $url" |
+        awk '/^ip=/ {ip=substr($0,4); n++} END {if(n==1) print ip; else exit 1}') || return 1
+      actual=$(sx -m 6 "$url" |
+        awk '/^ip=/ {ip=substr($0,4); n++} END {if(n==1) print ip; else exit 1}') || return 1 ;;
+    *) return 1 ;;
+  esac
+  egress_public_ipv4 "$reference" && egress_public_ipv4 "$actual" || return 1
+  [[ $actual == "$reference" ]] || return 2
   printf '%s\n' "$reference"
 }
 
+# Both paths must agree. A second reflector can corroborate an existing pin,
+# but cannot override a demonstrated path mismatch or replace a saved pin.
+egress_verified() {
+  local known=$1 reflector ip unpinned=0 rc
+  for reflector in ipify cloudflare; do
+    if ip=$(egress_same_endpoint "$reflector"); then
+      if [[ -z $known || $(ip_hash "$ip") == "$known" ]]; then
+        printf '%s\n' "$ip"
+        return 0
+      fi
+      unpinned=1
+    else
+      rc=$?
+      ((rc != 2)) || return 2
+    fi
+  done
+  ((unpinned == 0)) || return 3
+  return 1
+}
+
 wait_exit_once() {
-  local ip known
-  ip=$(sx -m 6 https://api.ipify.org 2>/dev/null) && [[ -n $ip ]] || return 1
-  known=$(cf VPS2_IPH)
-  [[ -z $known || $(ip_hash "$ip") == "$known" ]] && return 0
-  ip=$(egress_same_endpoint 2>/dev/null) && [[ $(ip_hash "$ip") == "$known" ]]
+  egress_verified "$(cf VPS2_IPH)" >/dev/null 2>&1
 }
 wait_exit() { local t=0; while ((t < 90)); do wait_exit_once && return 0; sleep 3; t=$((t + 3)); done; return 1; }
 failclosed_static() {
@@ -188,7 +225,7 @@ cmd_diag_report() {
 t_res() { TR+=("$1|$2|$3"); case $2 in ok) ok "$1 $3" ;; fail) err "$1 $3" ;; *) note "– $1 $3" ;; esac; }
 cmd_test() {
   need_vps1; TR=()
-  local long=0 restart=0 opt n=204800 act="" method="" ip="" want="" known="" code="" d1="" port=""
+  local long=0 restart=0 opt n=204800 act="" method="" ip="" known="" egress_rc code="" d1="" port=""
   local t miss="" t0=0 up=0 r bad=0
   for opt in "$@"; do
     case $opt in
@@ -261,33 +298,26 @@ cmd_test() {
       t3_ssh_method "$method" "$n" && t_res T3+ ok "повторная передача в обе стороны" || { t_res T3+ fail "повторная SSH-передача не прошла"; break; }
     done
   fi
-  # T5: prefer a persisted fingerprint when the SSH control path is flaky.
-  # Do not report 'expected —' as an exit-IP mismatch.
-  ip=$(sx -m 12 https://api.ipify.org 2>/dev/null || true)
-  want=$(vps2_read 'curl -4 -fsS -m 8 https://api.ipify.org' 2>/dev/null | tr -d '[:space:]' || true)
   known=$(cf VPS2_IPH)
-  if [[ -n $ip && -n $want && $ip != "$want" ]]; then
-    local pinned
-    if pinned=$(egress_same_endpoint 2>/dev/null); then ip=$pinned; want=$pinned; fi
-  fi
-  if [[ $want =~ ^[0-9.]+$ && -n $ip && $ip == "$want" ]]; then
-    [[ -z $known ]] && conf_set VPS2_IPH "$(ip_hash "$want")"
-    if [[ -n $known && $(ip_hash "$want") != "$known" ]]; then
-      t_res T5 fail "контрольный IP VPS-2 изменился (проверить вручную перед обновлением отпечатка)"
-    else
-      touch "$STATE/linked"
-      t_res T5 ok "выход через VPS-2 ($(mask_ip "$ip")) подтверждён сравнением IP"
-    fi
-  elif [[ -n $ip && -n $known && $(ip_hash "$ip") == "$known" ]]; then
-    t_res T5 ok "выход $(mask_ip "$ip") совпадает с сохранённым отпечатком VPS-2$( [[ -z $want ]] && echo '; контрольный SSH недоступен' )"
-  elif [[ -z $ip ]]; then
-    t_res T5 fail "SOCKS не смог получить IP выхода; проверьте rp diag"
-  elif [[ -z $want && -z $known ]]; then
-    t_res T5 skip "IP выхода известен, но нет контрольного IP или сохранённого отпечатка VPS-2"
-  elif [[ -z $want ]]; then
-    t_res T5 fail "IP выхода не соответствует сохранённому отпечатку VPS-2"
+  if ip=$(egress_verified "$known" 2>/dev/null); then
+    [[ -n $known ]] || conf_set VPS2_IPH "$(ip_hash "$ip")"
+    touch "$STATE/linked"
+    t_res T5 ok "выход через VPS-2 ($(mask_ip "$ip")) подтверждён сравнением IP"
   else
-    t_res T5 fail "IP выхода отличается от IP VPS-2 (выход $(mask_ip "$ip"), VPS-2 $(mask_ip "$want"))"
+    egress_rc=$?
+    case $egress_rc in
+      2) t_res T5 fail "Один HTTPS-сервис видит разные IP через туннель и с VPS-2. Проверьте маршрутизацию." ;;
+      3) t_res T5 fail "Контрольные IP совпали между путями, но не с сохранённым отпечатком VPS-2." ;;
+      *)
+        ip=$(sx -m 6 https://api.ipify.org 2>/dev/null || true)
+        if [[ -n $known ]] && egress_public_ipv4 "$ip" && [[ $(ip_hash "$ip") == "$known" ]]; then
+          t_res T5 ok "выход $(mask_ip "$ip") совпадает с сохранённым отпечатком VPS-2; контрольное сравнение недоступно"
+        elif [[ -z $known ]] && egress_public_ipv4 "$ip"; then
+          t_res T5 skip "IP выхода получен, но контрольное сравнение с VPS-2 недоступно"
+        else
+          t_res T5 fail "Не удалось подтвердить IP выхода; проверьте rp diag"
+        fi ;;
+    esac
   fi
   d1=$(py dns | head -1)
   doh_test "$d1" && t_res T6 ok "DoH через туннель ($d1)" || t_res T6 fail "DoH не прошёл проверку ($d1); подробности: $STATE/doh-last-failure.json"
@@ -322,13 +352,19 @@ cmd_test() {
 
 cmd_doctor() {
   need_vps1; banner "Сводка" "rp doctor"
-  local v2 ip
+  local v2 ip known
   card "VPS-1"; kv "rp" "$SELF_VERSION"; kv "Xray" "$($XRAY_BIN version 2>/dev/null | awk 'NR==1{print $2}')"
   [[ -x $HY2_BIN ]] && kv "Hysteria2" "$($HY2_BIN version 2>/dev/null | awk '/^Version:/{print $2}')"
   kv "Транспорты" "$(cf TRANSPORT_ORDER)"
-  ip=$(sx -m 8 https://api.ipify.org 2>/dev/null)
-  kv "Выход (факт)" "$(mask_ip "${ip:-}")"
-  [[ -n $ip && -n $(cf VPS2_IPH) ]] && { [[ $(ip_hash "$ip") == "$(cf VPS2_IPH)" ]] && kv "Выход = VPS-2" "да" || kv "Выход = VPS-2" "${C_ERR}нет${R}"; }
+  known=$(cf VPS2_IPH)
+  if ip=$(egress_verified "$known" 2>/dev/null); then
+    kv "Выход (факт)" "$(mask_ip "$ip")"
+    kv "Выход = VPS-2" "да"
+  else
+    ip=$(sx -m 8 https://api.ipify.org 2>/dev/null || true)
+    kv "Выход (факт)" "$(mask_ip "$ip")"
+    kv "Выход = VPS-2" "${C_ERR}не подтверждён${R}"
+  fi
   card_end
   if v2=$(vps2_run '/usr/local/bin/rp version' 2>/dev/null); then
     card "VPS-2"; kv "Версии" "$v2"; card_end
