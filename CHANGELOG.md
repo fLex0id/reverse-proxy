@@ -6,6 +6,8 @@
   Let a second reflector corroborate the saved fingerprint if the primary
   reflector is unavailable or both its paths agree on a different IP. A
   demonstrated path mismatch fails verification before any fallback.
+- Enforce the loopback SOCKS peer and protected route during egress checks,
+  including when both laboratory servers share one public IPv4.
 
 ## 1.2.9-rc.2 (candidate, NOT_READY)
 

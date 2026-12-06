@@ -16,7 +16,8 @@ DISTRIBUTION_CHANGES = {
 PYTHON_FUNCTIONS = {'migration_source', 'transaction_source', 'py_source'}
 SSH22_FUNCTIONS = {'vps2_files', 'vps2_installer'}
 STREAM_SNI_FUNCTIONS = {'sni_choose', 'vps1_install', 'conf_migrate'}
-OWNER_DIAG_FUNCTIONS = {'main', 'menu_main', 'cmd_test', 'cmd_doctor', 'wait_exit_once', 'sx', 'cmd_ssh', 'vps2_run'}
+OWNER_DIAG_FUNCTIONS = {'main', 'menu_main', 'cmd_test', 'cmd_doctor', 'wait_exit_once', 'sx', 'cmd_ssh',
+                        'vps2_run', 'failclosed_static'}
 EXPLICIT_SNI_FUNCTIONS = {'cmd_sni', 'migrate_apply', 'vps2_files'}
 TELEPORT_FUNCTIONS = {'usage', 'vps1_apply', 'vps1_install'}
 FINAL_POLISH_FUNCTIONS = {'route_sync', 'fw_trust_if', 'hy2_unit', 'units_vps1', 'cmd_logs', 'py_install',
@@ -171,6 +172,8 @@ def main():
         if args.allow_client_ingress:
             differences |= CLIENT_INGRESS_FUNCTIONS
         python_differences = PYTHON_FUNCTIONS if args.allow_final_polish else set()
+        if args.allow_owner_diag:
+            python_differences = python_differences | {'PY_VERIFY_XRAY'}
         results = [
             compare('rp-single.sh Bash', old_defs, single_defs, differences),
             compare('Bundle Bash', old_defs, mod_defs, differences | PYTHON_FUNCTIONS),

@@ -8,7 +8,15 @@ except ValueError:
 sys.exit(not address.is_global or address.is_multicast)' "$1"
 }
 
-# 1: a probe is unavailable, 2: the same endpoint observed different exits.
+egress_socks() {
+  local response
+  response=$(sx -m 6 -w $'\n%{remote_ip}:%{remote_port}' "$@") || return 1
+  # A shared public IPv4 can otherwise hide a direct curl request.
+  [[ ${response##*$'\n'} == "127.0.0.1:$SOCKS_PORT" ]] || return 2
+  printf '%s\n' "${response%$'\n'*}"
+}
+
+# 1: a probe is unavailable, 2: untrusted local path or different exits.
 egress_same_endpoint() {
   local endpoint reference actual result url
   case $1 in
@@ -22,13 +30,13 @@ egress_same_endpoint() {
       [[ $result != *$'\n'* ]] || return 1
       read -r endpoint reference <<<"$result"
       egress_public_ipv4 "$endpoint" || return 1
-      actual=$(sx -m 6 --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return 1 ;;
+      actual=$(egress_socks --connect-to "api.ipify.org:443:$endpoint:443" https://api.ipify.org) || return $? ;;
     cloudflare)
       url=https://1.1.1.1/cdn-cgi/trace
       reference=$(RP_READ_RETRIES=1 vps2_read "curl -q -4fsS --noproxy '*' -m 6 $url" |
         awk '/^ip=/ {ip=substr($0,4); n++} END {if(n==1) print ip; else exit 1}') || return 1
-      actual=$(sx -m 6 "$url" |
-        awk '/^ip=/ {ip=substr($0,4); n++} END {if(n==1) print ip; else exit 1}') || return 1 ;;
+      result=$(egress_socks "$url") || return $?
+      actual=$(awk '/^ip=/ {ip=substr($0,4); n++} END {if(n==1) print ip; else exit 1}' <<<"$result") || return 1 ;;
     *) return 1 ;;
   esac
   egress_public_ipv4 "$reference" && egress_public_ipv4 "$actual" || return 1
@@ -40,6 +48,7 @@ egress_same_endpoint() {
 # but cannot override a demonstrated path mismatch or replace a saved pin.
 egress_verified() {
   local known=$1 reflector ip unpinned=0 rc
+  failclosed_static || return 4
   for reflector in ipify cloudflare; do
     if ip=$(egress_same_endpoint "$reflector"); then
       if [[ -z $known || $(ip_hash "$ip") == "$known" ]]; then
@@ -306,10 +315,11 @@ cmd_test() {
   else
     egress_rc=$?
     case $egress_rc in
-      2) t_res T5 fail "Один HTTPS-сервис видит разные IP через туннель и с VPS-2. Проверьте маршрутизацию." ;;
+      2) t_res T5 fail "Не подтверждён локальный SOCKS или не совпали IP двух путей к одному HTTPS-сервису." ;;
       3) t_res T5 fail "Контрольные IP совпали между путями, но не с сохранённым отпечатком VPS-2." ;;
+      4) t_res T5 fail "Защитные правила маршрутизации не подтверждены. Проверьте rp diag." ;;
       *)
-        ip=$(sx -m 6 https://api.ipify.org 2>/dev/null || true)
+        ip=$(egress_socks https://api.ipify.org 2>/dev/null || true)
         if [[ -n $known ]] && egress_public_ipv4 "$ip" && [[ $(ip_hash "$ip") == "$known" ]]; then
           t_res T5 ok "выход $(mask_ip "$ip") совпадает с сохранённым отпечатком VPS-2; контрольное сравнение недоступно"
         elif [[ -z $known ]] && egress_public_ipv4 "$ip"; then
