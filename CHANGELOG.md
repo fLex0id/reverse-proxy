@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.2.9-rc.2 (candidate, NOT_READY)
 
+- Record the verified HTTP/3 results on all four transports in the field checklist.
 - Install the pinned Teleport package only from the verified fLex0id DNF
   repository, shared by the optional cluster and agent.
 - Add opt-in UDP port hopping to the Hysteria2 and Salamander client listeners
