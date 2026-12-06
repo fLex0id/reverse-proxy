@@ -1,0 +1,54 @@
+{
+  "candidate": "be1386281078eb1ce029622adeb940b4614ff07b",
+  "baseline": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+  "candidate_bundle_sha256": "d7bb8e4fa161c2329ec05ab560b233846b5aaa3890dd2aa807c4061b5c13d87b",
+  "scope": "Rocky Linux 10 VPS pair running the baseline, temporarily tested with candidate client commands, Python renderer and nftables. Separate native client fixture on Debian.",
+  "local": {
+    "unit_tests": {"result": "PASS", "count": 269, "sha256": "fd4695f8394ae9423faa2584de8ccd720cbe6b2b9057f096f863c894a2df31de"},
+    "static_checks": {"result": "PASS", "sha256": "deb80c2a9b440f1e24fa287abf2af71ab34768aa3bdf61d0d0bb656a9d743946"},
+    "unchanged_transport_dns_and_guard_render": {"result": "PASS", "sha256": "aa2aaff2161eca78d9c7c6ab0802668de883405ccb9fe74040da463df7f2ec71"}
+  },
+  "hopping": {
+    "native_linux_hysteria_2_8_2": {
+      "result": "PASS",
+      "distinct_in_range_udp_ports": {"hy2": 3, "hy2o": 4},
+      "main_window_successful_requests": 144,
+      "main_window_total_requests": 144,
+      "capture": {"packets": 1437, "kernel_drops": 0, "sha256": "30ea457cbd664e54a71d20cb008d4b5c13537f8211ac2bf0f1149dda94a9c48b"},
+      "log_sha256": "e9416ea15776522ca1780d34458a2ef29147e5265676de974f6c0aac3630d2da"
+    },
+    "lab_pair_packet_up": {
+      "result": "PASS",
+      "conflict_rejected_and_rolled_back": true,
+      "public_ipv4_matches_vps2_for_both_hopping_profiles": true,
+      "private_service_and_ipv6_control_unreachable": true,
+      "wireguard_and_rp_ssh_worked_with_ranges_enabled": true,
+      "ranges_removed_and_configs_restored": true,
+      "log_sha256": "70b56ad435920922775f9c361eb27ff3b03ac3273b87d24a87a251ebecbdb41e"
+    },
+    "xray_outage": {
+      "failed_closed": {"result": "PASS", "control_requests_blocked": 6, "control_requests_total": 6, "curl_exit_code": 97},
+      "vps1_filtered_wan_capture": {"result": "PASS", "packets": 0, "kernel_drops": 0, "sha256": "35741b6fdf54982ad2cf49c191070063771c76aafd474ac6616403ea573f16c3"},
+      "hopping_https_recovered_after_restart_seconds": {"hy2": 5, "hy2o": 5},
+      "first_hopping_https_probes_after_restart": [{"seconds": 1, "curl_exit_code": 35}, {"seconds": 3, "curl_exit_code": 35}],
+      "immediate_rp_ssh_after_cleanup": "FAIL",
+      "subsequent_rp_ssh_and_wireguard": "PASS",
+      "rp_ssh_recovery_seconds": null,
+      "attempts_without_valid_capture": ["tcpdump file ownership error", "systemd stdout denied on the private path"],
+      "earlier_attempt_failed_closed_but_first_https_probe_failed": true,
+      "earlier_attempt_log_sha256": "e57e6c0f83e632ea3461e84ecf667b5805c35ac1f9f10eda880b2e20096cc294",
+      "final_attempt_harness_exit_code": 1,
+      "final_attempt_log_sha256": "e6250bb4fc276fd05199057f3fbc894d52b070ad733da3921c6d65e5aa478f49"
+    }
+  },
+  "signed_teleport_repository": {
+    "result": "PASS",
+    "installed_version_both_hosts": "19.0.2-1",
+    "signing_key_fingerprint": "95AB1A0D022288C96B135E395D6220FDB9C74356",
+    "installer_sha256": "00bd0203d6166924dc30a56684e039f3ed46d18b55f486cf5e37950ddd987581",
+    "verified_rpm_index_sha256": "6e81d5439c743131466d1ad6d19701ea2c3aed9a69e8b96062b1cf6dbe205dd5",
+    "verified_apt_index_sha256": "913d60ef9d885e92baaf221e4af0b69919d396439b4863917cc230af2cc2d5b5",
+    "fresh_dnf_metadata_log_sha256": "f2a5e7b80bccebf85a257284bc67f7ea66832c79edba0882e2070d9008db6d07",
+    "scoped_and_unscoped_dnf_solver_log_sha256": "d8578934e3583ae18fa6b6add2d5cddcc8153b7c2c2f35ca1cf2824945c60a01"
+  }
+}
