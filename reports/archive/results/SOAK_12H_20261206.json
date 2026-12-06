@@ -1,0 +1,653 @@
+{
+  "candidate": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+  "result": "FAIL",
+  "started_utc": "2026-12-05T16:42:13.577+00:00",
+  "finished_utc": "2026-12-06T04:42:21.756+00:00",
+  "automated": {
+    "utc": "2026-12-06T04:42:21.756+00:00",
+    "commit": "c0fd0155a0f1f4d6527a54a5e0222ec6a3102831",
+    "identity": "7742c193b2535b51e2cfa6c214a58bb81b7de3b731b45d03b763754d37e41319",
+    "hours": 12,
+    "elapsed_seconds": 43208,
+    "https_total": 1199,
+    "https_failed_total": 0,
+    "https_failed_outside_switch": 0,
+    "ssh_total": 97,
+    "ssh_success": 97,
+    "ssh_min_gap": 449.43240213394165,
+    "ssh_max_gap": 450.8712067604065,
+    "switches_ok": 0,
+    "hourly_ok": 13,
+    "stable_between_switches": false,
+    "code_matches": true,
+    "idle_pass": true,
+    "result": "FAIL"
+  },
+  "switches": [
+    {
+      "index": 1,
+      "utc": "2026-12-05T21:12:43.703+00:00",
+      "requested": "reality-xhttp",
+      "result": "FAIL",
+      "before": "reality-xhttp2",
+      "command_exit": 1,
+      "command_seconds": 74.719,
+      "active_at_next_hour": "reality-xhttp",
+      "https_during_command": 2,
+      "https_failures_during_command": 0
+    },
+    {
+      "index": 2,
+      "utc": "2026-12-05T23:12:43.714+00:00",
+      "requested": "hy2-wg",
+      "result": "FAIL",
+      "before": "reality-xhttp",
+      "command_exit": 1,
+      "command_seconds": 68.646,
+      "active_at_next_hour": "hy2-wg",
+      "https_during_command": 2,
+      "https_failures_during_command": 0
+    },
+    {
+      "index": 3,
+      "utc": "2026-12-06T01:12:43.780+00:00",
+      "requested": "hy2o-wg",
+      "result": "FAIL",
+      "before": "hy2-wg",
+      "command_exit": 1,
+      "command_seconds": 71.948,
+      "active_at_next_hour": "hy2o-wg",
+      "https_during_command": 2,
+      "https_failures_during_command": 0
+    },
+    {
+      "index": 4,
+      "utc": "2026-12-06T03:12:43.902+00:00",
+      "requested": "reality-xhttp2",
+      "result": "FAIL",
+      "before": "hy2o-wg",
+      "command_exit": 1,
+      "command_seconds": 80.933,
+      "active_at_next_hour": "reality-xhttp2",
+      "https_during_command": 2,
+      "https_failures_during_command": 0
+    }
+  ],
+  "hourly": [
+    {
+      "index": 0,
+      "utc": "2026-12-05T16:42:13.601+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1142108,
+        "available_disk_kib": 9604620
+      },
+      "vps2": {
+        "available_memory_kib": 1303212,
+        "available_disk_kib": 9672988
+      }
+    },
+    {
+      "index": 1,
+      "utc": "2026-12-05T17:42:13.635+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1154360,
+        "available_disk_kib": 9604648
+      },
+      "vps2": {
+        "available_memory_kib": 1304052,
+        "available_disk_kib": 9664568
+      }
+    },
+    {
+      "index": 2,
+      "utc": "2026-12-05T18:40:43.609+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1155636,
+        "available_disk_kib": 9592864
+      },
+      "vps2": {
+        "available_memory_kib": 1305808,
+        "available_disk_kib": 9657524
+      }
+    },
+    {
+      "index": 3,
+      "utc": "2026-12-05T19:42:13.586+00:00",
+      "result": "PASS",
+      "client_transfer": "SCHEDULED_IDLE",
+      "code_matches": true,
+      "transcript": null,
+      "vps1": {
+        "available_memory_kib": 1129488,
+        "available_disk_kib": 9589872
+      },
+      "vps2": {
+        "available_memory_kib": 1303764,
+        "available_disk_kib": 9650964
+      }
+    },
+    {
+      "index": 4,
+      "utc": "2026-12-05T20:43:43.935+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1150588,
+        "available_disk_kib": 9589292
+      },
+      "vps2": {
+        "available_memory_kib": 1300828,
+        "available_disk_kib": 9645688
+      }
+    },
+    {
+      "index": 5,
+      "utc": "2026-12-05T21:42:13.917+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1163308,
+        "available_disk_kib": 9591116
+      },
+      "vps2": {
+        "available_memory_kib": 1283488,
+        "available_disk_kib": 9635800
+      }
+    },
+    {
+      "index": 6,
+      "utc": "2026-12-05T22:42:13.819+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1134084,
+        "available_disk_kib": 9582100
+      },
+      "vps2": {
+        "available_memory_kib": 1288116,
+        "available_disk_kib": 9637580
+      }
+    },
+    {
+      "index": 7,
+      "utc": "2026-12-05T23:42:13.914+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "hy2-wg",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1140900,
+        "available_disk_kib": 9582208
+      },
+      "vps2": {
+        "available_memory_kib": 1291224,
+        "available_disk_kib": 9628424
+      }
+    },
+    {
+      "index": 8,
+      "utc": "2026-12-06T00:42:13.912+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "hy2-wg",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1127720,
+        "available_disk_kib": 9580916
+      },
+      "vps2": {
+        "available_memory_kib": 1290260,
+        "available_disk_kib": 9619528
+      }
+    },
+    {
+      "index": 9,
+      "utc": "2026-12-06T01:42:13.582+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "hy2o-wg",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1122764,
+        "available_disk_kib": 9588520
+      },
+      "vps2": {
+        "available_memory_kib": 1289448,
+        "available_disk_kib": 9610508
+      }
+    },
+    {
+      "index": 10,
+      "utc": "2026-12-06T02:42:13.658+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "hy2o-wg",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1118096,
+        "available_disk_kib": 9578912
+      },
+      "vps2": {
+        "available_memory_kib": 1286284,
+        "available_disk_kib": 9608352
+      }
+    },
+    {
+      "index": 11,
+      "utc": "2026-12-06T03:42:13.686+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1127116,
+        "available_disk_kib": 9577492
+      },
+      "vps2": {
+        "available_memory_kib": 1282448,
+        "available_disk_kib": 9599520
+      }
+    },
+    {
+      "index": 12,
+      "utc": "2026-12-06T04:42:13.726+00:00",
+      "result": "PASS",
+      "client_transfer": "T1-T3",
+      "code_matches": true,
+      "transcript": {
+        "transport": "reality-xhttp2",
+        "tests": {
+          "T1": "PASS",
+          "T2": "PASS",
+          "T3": "PASS"
+        }
+      },
+      "vps1": {
+        "available_memory_kib": 1120192,
+        "available_disk_kib": 9576388
+      },
+      "vps2": {
+        "available_memory_kib": 1277312,
+        "available_disk_kib": 9591776
+      }
+    }
+  ],
+  "hourly_unit_checks": [
+    {
+      "from_hour": 0,
+      "to_hour": 1,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 1,
+      "to_hour": 2,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 2,
+      "to_hour": 3,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 3,
+      "to_hour": 4,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 4,
+      "to_hour": 5,
+      "changes": [
+        "vps2:rp-xray@xhttp.service",
+        "vps2:rp-xray@xhttp2.service"
+      ],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 5,
+      "to_hour": 6,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 6,
+      "to_hour": 7,
+      "changes": [
+        "vps2:rp-hy2.service",
+        "vps2:rp-xray@xhttp.service"
+      ],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 7,
+      "to_hour": 8,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 8,
+      "to_hour": 9,
+      "changes": [
+        "vps2:rp-hy2.service",
+        "vps2:rp-hy2o.service"
+      ],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 9,
+      "to_hour": 10,
+      "changes": [],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 10,
+      "to_hour": 11,
+      "changes": [
+        "vps2:rp-hy2o.service",
+        "vps2:rp-xray@xhttp2.service"
+      ],
+      "only_planned_unit_changes": true
+    },
+    {
+      "from_hour": 11,
+      "to_hour": 12,
+      "changes": [],
+      "only_planned_unit_changes": true
+    }
+  ],
+  "idle": {
+    "result": "PASS",
+    "duration_seconds": 7219.614,
+    "started_utc": "2026-12-05T18:42:14.520+00:00",
+    "finished_utc": "2026-12-05T20:42:34.134+00:00",
+    "capture_sha256": "8d5cfb8403e52d20709e1e1bd5f58ef8a594bb7f576b2a0dba3f7c9664b8d772",
+    "kernel_capture_drops": 0,
+    "client_counters_unchanged": true,
+    "ssh_probes_in_window": 17,
+    "ssh_successes_in_window": 17,
+    "all_observed_packets": {
+      "packets": 198226,
+      "directions": {
+        "to_vps2_packets": 98440,
+        "to_vps2_ip_bytes": 31357950,
+        "from_vps2_packets": 99786,
+        "from_vps2_ip_bytes": 36138582
+      },
+      "pure_tcp_acks": {
+        "from_vps2": 48806,
+        "to_vps2": 25548
+      },
+      "new_tcp_connections_by_initiator": {
+        "from_vps2": 32
+      },
+      "full_minutes_without_excluded_activity": 120,
+      "ip_bytes_per_full_minute": {
+        "count": 120,
+        "median": 517303.5,
+        "p10": 497935,
+        "p90": 663801,
+        "cv": 0.23
+      },
+      "tcp_data_segment_bytes": {
+        "count": 123680,
+        "median": 233.0,
+        "p10": 39,
+        "p90": 1064,
+        "cv": 2.105
+      },
+      "ip_records_over_1500_bytes": 5130,
+      "tcp_data_bursts": 3603,
+      "data_burst_interval_seconds": {
+        "count": 3602,
+        "median": 1.665,
+        "p10": 0.714,
+        "p90": 3.949,
+        "cv": 0.624
+      },
+      "large_data_burst_bytes": [
+        466285,
+        461663,
+        458468,
+        458251,
+        455779,
+        453984,
+        428832,
+        428705,
+        428419,
+        427730,
+        427308,
+        118302
+      ],
+      "large_data_burst_intervals_seconds": {
+        "count": 11,
+        "median": 692.638,
+        "p10": 457.741,
+        "p90": 750.534,
+        "cv": 0.297
+      },
+      "period_candidates_seconds": [
+        {
+          "seconds": 10.0,
+          "correlation": 0.532
+        },
+        {
+          "seconds": 5.0,
+          "correlation": 0.283
+        },
+        {
+          "seconds": 44.0,
+          "correlation": 0.133
+        }
+      ]
+    },
+    "excluding_controller_ssh_and_hour_three_window": {
+      "packets": 189221,
+      "directions": {
+        "from_vps2_packets": 95340,
+        "from_vps2_ip_bytes": 34657586,
+        "to_vps2_packets": 93881,
+        "to_vps2_ip_bytes": 30014345
+      },
+      "pure_tcp_acks": {
+        "from_vps2": 46668,
+        "to_vps2": 24392
+      },
+      "new_tcp_connections_by_initiator": {
+        "from_vps2": 30
+      },
+      "full_minutes_without_excluded_activity": 95,
+      "ip_bytes_per_full_minute": {
+        "count": 95,
+        "median": 510511,
+        "p10": 495596,
+        "p90": 541976,
+        "cv": 0.207
+      },
+      "tcp_data_segment_bytes": {
+        "count": 117981,
+        "median": 235,
+        "p10": 39,
+        "p90": 1066,
+        "cv": 2.134
+      },
+      "ip_records_over_1500_bytes": 4935,
+      "tcp_data_bursts": 3491,
+      "data_burst_interval_seconds": {
+        "count": 3490,
+        "median": 1.67,
+        "p10": 0.714,
+        "p90": 3.974,
+        "cv": 1.025
+      },
+      "large_data_burst_bytes": [
+        466285,
+        461663,
+        458468,
+        458251,
+        455779,
+        453984,
+        428832,
+        428705,
+        428419,
+        427730,
+        427308
+      ],
+      "large_data_burst_intervals_seconds": {
+        "count": 10,
+        "median": 700.975,
+        "p10": 547.895,
+        "p90": 828.998,
+        "cv": 0.135
+      },
+      "period_candidates_seconds": [
+        {
+          "seconds": 10.0,
+          "correlation": 0.524
+        },
+        {
+          "seconds": 5.0,
+          "correlation": 0.282
+        },
+        {
+          "seconds": 44.0,
+          "correlation": 0.131
+        }
+      ]
+    }
+  },
+  "idle_capture_wire_view_limit": {
+    "vps1_mtu": 1500,
+    "tso": true,
+    "gso": true,
+    "gro": true
+  },
+  "raw_sha256": {
+    "starting.jsonl": "cb5cc679a66e61ac134d48b3a3c7ebd5245255b73c1c44449bf0ea7cda67ffec",
+    "finished.jsonl": "fe9a5d5cfa04e54c984df0c0eac69602191851222837a7666222cb37db3bde01",
+    "ssh.jsonl": "9d9247d340c0c9837527a03308d79e7f9d6e0858df4020236aaf73ce3601704f",
+    "https.jsonl": "26d9f1906a3e6b16f32841ac28b4d2fe9eb60fecca990469f7a398d8f0a58f8f",
+    "hour.jsonl": "4f75c66a93f220aa63ad91f809c2a8e8cbb3b9799a27f508750892619a037224",
+    "switch.jsonl": "0c14ac76dbbf43a37868a6c59be85fa0e102b6bcaca8d76ffc6bad083506ba78",
+    "idle_begin.jsonl": "2e05cb84c99a9ec8479154db8f954b5e11c8a20938aba509e286f889d1130f42",
+    "idle_end.jsonl": "fc1426f6af8eef3ceb7534bb9bdae752f21069ade15d57405ec51c43a2edd2b6",
+    "idle-capture.log": "5810878594da4f338198d229eddeee03af68b1467725aa123d7ba6c96b7859aa",
+    "idle.pcap": "8d5cfb8403e52d20709e1e1bd5f58ef8a594bb7f576b2a0dba3f7c9664b8d772",
+    "idle-analysis.json": "aafe2e92dc7c408bcea70ee11f0f0e247bdc9aa9707ab8548b19014905cd39e8",
+    "controller-vps1-clock.jsonl": "32412863916a40d3e678228661b6422d072725508697c5ce8e6baa0f4022e696",
+    "switch-1.log": "f1481630d2f3c9ccb6ea014f70163a9c97b644699f144ec38ca0c29e722259f6",
+    "switch-2.log": "435f62f8ea0b1d38106c79e975174b6f89da4d2d43993b03cbdb768e2c69a84d",
+    "switch-3.log": "372fc212bce0c7f41582319b912f340be734087b024a4a2943327ef178acd6da",
+    "switch-4.log": "dfc8e3978207bdb21c38da19c53789f5558b5655cff21a918dff2a75a714b869",
+    "post-soak-egress-check.log": "c9d7a63beb85c5d2631dec2ddce47d174d078ae4289d3a496babab19032a579e",
+    "post-soak-restore-auto.log": "58b9974d5ae010f744fe4f178e44af6a294d784a71c315116aaa4b86321b5fbb",
+    "post-soak-final-state.log": "af55c8003cf8b0121247d3d9e3e073a69e34701fb4c034a51af7889b9e6ea1ac"
+  },
+  "post_soak": {
+    "same_ipify_endpoint": "both paths agree and differ from the saved exit fingerprint",
+    "cloudflare": "both paths agree and match the saved exit fingerprint",
+    "temporary_configuration_changes": 0,
+    "restore_auto_command_rc": 1,
+    "verified_mode": "auto",
+    "verified_active": "reality-xhttp2",
+    "client_https": "PASS",
+    "pending_transition": false
+  }
+}
