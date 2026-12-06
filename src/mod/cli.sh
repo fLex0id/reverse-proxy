@@ -53,7 +53,8 @@ main() {
         list) cl_list ;;
         show) lock; cl_show "${2:-}" ;;
         protocols) shift; if [[ ${1:-show} == set ]]; then lock; fi; client_hy2_protocols "$@" ;;
-        *) die "rp client add|del|list|show|protocols" ;;
+        hopping) shift; if [[ ${1:-show} == set ]]; then lock; fi; client_hy2_hopping "$@" ;;
+        *) die "rp client add|del|list|show|protocols|hopping" ;;
       esac ;;
     block) need_root; lock; cmd_block "$@" ;;
     link) need_root; lock; cmd_link "$@" ;;

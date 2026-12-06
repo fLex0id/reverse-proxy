@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # ── Меню ─────────────────────────────────────────────────────────────────
 menu_clients() {
-  local c protocols
-  local -a selected
+  local c protocols client_protocol range
+  local -a selected hop_options
   while :; do cls; banner "Клиенты" "$(cf CLIENT_PROTOCOLS wg)"; cl_list
-    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 4 "Выбрать протоколы"; mi 0 "Назад"; mpick c
+    mhead "Действия"; mi 1 "Добавить"; mi 2 "Конфиг и QR"; mi 3 "Удалить"; mi 4 "Выбрать протоколы"
+    client_hy2_present && mi 5 "Port Hopping"
+    mi 0 "Назад"; mpick c
     case $c in
       1) (lock; cl_add); pause ;;
       2) (lock; cl_show); pause ;;
@@ -13,8 +15,17 @@ menu_clients() {
            "Проверьте список. WireGuard нужен, пока есть клиенты WG." client_protocols_valid
          read -r -a selected <<<"$protocols"
          (lock; client_hy2_protocols set "${selected[@]}"); conf_load; pause ;;
+      5)
+         client_hy2_present || { warn "Сначала выберите Hysteria2 в клиентских протоколах."; pause; continue; }
+         hop_options=()
+         client_hy2_enabled hy2 && hop_options+=("hy2|Hysteria2|")
+         client_hy2_enabled hy2o && hop_options+=("hy2o|Hysteria2 с Salamander|")
+         client_protocol=; range=
+         choose client_protocol "Клиентский вход для Port Hopping" "${hop_options[0]%%|*}" "${hop_options[@]}"
+         client_hy2_hop_prompt range "$client_protocol"
+         (lock; client_hy2_hopping set "$client_protocol" "$range"); conf_load; pause ;;
       0) return ;;
-      *) warn "Введите число от 0 до 4"; sleep 1 ;;
+      *) warn "Выберите действие из меню"; sleep 1 ;;
     esac
   done
 }
@@ -143,6 +154,7 @@ rp $SELF_VERSION — цепочка «клиенты WG → VPS-1 → тунне
   rp update                скачать rp.sh из GitHub, установить и выполнить migrate
   VPS-1:
   rp client add [имя] [wg|hy2|hy2o]  добавить клиента, получить профиль и QR
+  rp client hopping show | set hy2|hy2o ДИАПАЗОН|off  диапазон UDP клиентской Hysteria2
   rp client del|list|show [имя]       удалить, показать список или профиль
   rp client protocols [show|set ...]  показать или изменить набор клиентских входов
   rp link [порт]           короткая строка для VPS-2: он сам скачает блок с VPS-1 (одноразовый HTTPS, TTL 30 мин)

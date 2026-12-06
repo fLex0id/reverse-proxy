@@ -20,6 +20,7 @@ AUTH_PORT = 14710
 STATS_PORT = {'hy2': 14711, 'hy2o': 14712}
 SOCKS_PORT = 14713
 PORTS = {'hy2': ('HY2C_PORT', 4443), 'hy2o': ('HY2CO_PORT', 5443)}
+HOP_KEYS = {'hy2': 'HY2C_HOP_RANGE', 'hy2o': 'HY2CO_HOP_RANGE'}
 RUNTIME = Path('/etc/rp-hy2-client')
 NAME = re.compile(r'[A-Za-z0-9_-]{1,24}')
 PASSWORD = re.compile(r'[A-Za-z0-9_-]{36}')
@@ -42,6 +43,43 @@ def ingress_port(cfg, protocol):
     if not 1024 <= port <= 65535 or port in occupied:
         raise ValueError(f'{key}: выберите отдельный свободный UDP-порт от 1024 до 65535')
     return port
+
+
+def hop_bounds(value):
+    match = re.fullmatch(r'([1-9][0-9]{3,4})-([1-9][0-9]{3,4})', value)
+    if match:
+        first, last = map(int, match.groups())
+        if 1024 <= first < last <= 65535:
+            return first, last
+    raise ValueError('Port Hopping: укажите диапазон не менее двух портов от 1024 до 65535')
+
+
+def hop_ranges(cfg, reserved=()):
+    configured = [(protocol, cfg.get(HOP_KEYS[protocol], '')) for protocol in enabled(cfg)]
+    if not any(value for _, value in configured):
+        return []
+    ephemeral_first, ephemeral_last = map(int, Path('/proc/sys/net/ipv4/ip_local_port_range').read_text().split())
+    occupied = {51821, int(cfg.get('WG_PORT') or 0), int(cfg.get('HY2_PORT') or 443),
+                int(cfg.get('HY2O_PORT') or 8443), *reserved}
+    occupied.update(ingress_port(cfg, protocol) for protocol, _ in configured)
+    for path in ('/proc/net/udp', '/proc/net/udp6'):
+        if Path(path).exists():
+            occupied.update(int(row.split()[1].rsplit(':', 1)[1], 16)
+                            for row in Path(path).read_text().splitlines()[1:] if row.strip())
+    ranges = []
+    for protocol, value in configured:
+        if not value:
+            continue
+        first, last = hop_bounds(value)
+        if first <= ephemeral_last and last >= ephemeral_first:
+            raise ValueError(f'{value}: пересечение с диапазоном исходящих портов ОС {ephemeral_first}-{ephemeral_last}')
+        conflict = min((port for port in occupied if first <= port <= last), default=None)
+        if conflict is not None:
+            raise ValueError(f'{value}: UDP/{conflict} уже занят или зарезервирован')
+        if any(first <= previous_last and last >= previous_first for _, previous_first, previous_last in ranges):
+            raise ValueError('Диапазоны Port Hopping Hysteria2 и Salamander пересекаются')
+        ranges.append((protocol, first, last))
+    return ranges
 
 
 def server_config(cfg, protocol, bind):
@@ -206,7 +244,7 @@ def mutate(path, action, name, protocol, stats_path, inactive=False):
         save(path, data)
 
 
-def profile(row, name, host, port, sni, pin, obfs):
+def profile(row, name, host, port, sni, pin, obfs, hop_range=''):
     if not NAME.fullmatch(name) or not HOSTNAME.fullmatch(host) or not HOSTNAME.fullmatch(sni):
         raise ValueError('invalid profile address')
     if re.fullmatch(r'[0-9.]+', host):
@@ -220,7 +258,13 @@ def profile(row, name, host, port, sni, pin, obfs):
     auth = name + ':' + row['password']
     pin = pin.replace(':', '').upper()
     pin = ':'.join(pin[n:n + 2] for n in range(0, 64, 2))
-    config = {'server': f'{host}:{port}', 'auth': auth,
+    endpoint = f'{host}:{port}'
+    if hop_range:
+        first, last = hop_bounds(hop_range)
+        if first <= port <= last:
+            raise ValueError('Базовый UDP-порт уже входит в диапазон Port Hopping')
+        endpoint += f',{first}-{last}'
+    config = {'server': endpoint, 'auth': auth,
               'tls': {'sni': sni, 'insecure': True, 'pinSHA256': pin},
               'socks5': {'listen': '127.0.0.1:1080'}}
     query = {'sni': sni, 'insecure': '1', 'pinSHA256': pin}
@@ -229,7 +273,7 @@ def profile(row, name, host, port, sni, pin, obfs):
             raise ValueError('invalid Salamander credential')
         config['obfs'] = {'type': 'salamander', 'salamander': {'password': obfs}}
         query.update(obfs='salamander', **{'obfs-password': obfs})
-    uri = f'hysteria2://{quote(auth, safe=":")}@{host}:{port}/?{urlencode(query)}#{quote(name)}'
+    uri = f'hysteria2://{quote(auth, safe=":")}@{endpoint}/?{urlencode(query)}#{quote(name)}'
     return config, uri
 
 
@@ -251,6 +295,7 @@ def main():
     export.add_argument('sni')
     export.add_argument('pin')
     export.add_argument('--obfs-file', type=Path, default=Path('/etc/rp-hy2-client/salamander-secret'))
+    export.add_argument('--hop-range', default='')
     export.add_argument('--format', choices=('yaml', 'uri'), default='yaml')
     actions.add_parser('list')
     actions.add_parser('serve')
@@ -269,7 +314,7 @@ def main():
             if not row or row['revoked']:
                 return 1
             obfs = args.obfs_file.read_text(encoding='ascii').strip() if row['protocol'] == 'hy2o' else ''
-            config, uri = profile(row, args.name, args.host, args.port, args.sni, args.pin, obfs)
+            config, uri = profile(row, args.name, args.host, args.port, args.sni, args.pin, obfs, args.hop_range)
             print(uri if args.format == 'uri' else json.dumps(config, indent=2))
         else:
             for name, row in sorted(load(args.db).items()):

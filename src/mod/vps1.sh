@@ -406,7 +406,7 @@ vps1_units_sync() {
 }
 vps1_apply() {
   local scope=${1:-all}
-  [[ $scope == all || $scope == clients-only ]] || { err "Неверная область применения: $scope"; return 1; }
+  case $scope in all|clients-only|hopping-only) ;; *) err "Неверная область применения: $scope"; return 1 ;; esac
   conf_load
   if [[ $scope == all ]]; then
     if tr_has reality-xhttp; then teleport_rp_port_free "$(cf RXH_PORT)" || return 1; fi
@@ -428,6 +428,7 @@ vps1_apply() {
     [[ -n $f ]] || continue
     # WG-клиент не должен менять Xray, Hysteria2, nftables и firewalld.
     [[ $scope == clients-only && $f != wg0.conf ]] && continue
+    [[ $scope == hopping-only && $f != rp.nft ]] && continue
     if [[ -f $path ]] && cmp -s "$stage/$f" "$path"; then continue; fi
     if [[ -f $path ]]; then
       cp -p "$path" "$bk/$(printf '%s' "$path" | tr / _)" || { rc=1; break; }
@@ -448,6 +449,9 @@ vps1_apply() {
     else
       client_hy2_sync && client_hy2_check || rc=1
     fi
+  elif ((rc == 0 && n > 0)) && [[ $scope == hopping-only ]]; then
+    # One atomic nftables transaction. Keep established listeners, routes and sessions.
+    nft -f /etc/rp/rp.nft || rc=1
   elif ((rc == 0 && n > 0)); then
     vps1_actions && wg show wg0 peers >/dev/null 2>&1 || rc=1
   fi
@@ -466,7 +470,7 @@ vps1_apply() {
     done
     if ((restore_rc)); then
       err "Откат файлов не завершён; резервная копия сохранена: $bk"
-    elif ! vps1_actions; then
+    elif [[ $scope != hopping-only ]] && ! vps1_actions; then
       err "Файлы восстановлены, но службы не восстановлены; резервная копия: $bk"
     fi
   fi
@@ -502,7 +506,7 @@ vps1_install() {
   ok "$(. /etc/os-release; echo "$PRETTY_NAME"), $(uname -m), фаервол: $(fw_kind), SELinux: $(getenforce 2>/dev/null || echo —)"
   conf_load
   section "Параметры" "WG клиент → VPS-1 → выбранный обратный туннель. Устойчивость к фильтрации требует отдельных измерений."
-  local ip order adv=n transport_default=all ru_default=y
+  local ip order adv=n transport_default=all ru_default=y hy2_hop='' salamander_hop=''
   local -a transport_options=()
   ip=$(cf PUBLIC_IP "${PUBLIC_IP:-}"); [[ -n $ip ]] || ip=$(public_ip)
   PUBLIC_IP=${PUBLIC_IP:-$ip}; ask PUBLIC_IP "Публичный IPv4 этого сервера" "$ip" '^[0-9]{1,3}(\.[0-9]{1,3}){3}$' "Нужен IPv4-адрес"
@@ -511,9 +515,11 @@ vps1_install() {
   client_protocols_valid "$CLIENT_PROTOCOLS" || return 1
   if [[ " $CLIENT_PROTOCOLS " == *' hy2 '* ]]; then
     ask HY2C_PORT "Клиентский UDP-порт Hysteria2" "$(cf HY2C_PORT 4443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+    client_hy2_hop_prompt hy2_hop hy2
   fi
   if [[ " $CLIENT_PROTOCOLS " == *' hy2o '* ]]; then
     ask HY2CO_PORT "Клиентский UDP-порт Hysteria2 с Salamander" "$(cf HY2CO_PORT 5443)" '^[1-9][0-9]{3,4}$' "Нужен номер порта" valid_port
+    client_hy2_hop_prompt salamander_hop hy2o
   fi
   WG_PORT=${WG_PORT:-$(cf WG_PORT $((20000 + RANDOM % 30000)))}
   ask WG_PORT "UDP-порт WireGuard для клиентов" "$WG_PORT" '^[0-9]+$' "Нужен номер порта" valid_port
@@ -565,6 +571,7 @@ vps1_install() {
   mkdir -p "$ETC" "$LIB" "$STATE" "$ASSETS" "$BK_DIR"; chown root:rp "$ETC"; chmod 750 "$ETC"; chmod 755 "$STATE" "$ASSETS"
   conf_set ROLE vps1 PUBLIC_IP "$PUBLIC_IP" WG_PORT "$WG_PORT" WG_NET "$(cf WG_NET '10.66.0.0/24')" WG_NET_GW "$(cf WG_NET_GW '10.66.0.1')" WG_MTU "$(cf WG_MTU 1380)" \
     CLIENT_PROTOCOLS "$CLIENT_PROTOCOLS" HY2C_PORT "${HY2C_PORT:-$(cf HY2C_PORT 4443)}" HY2CO_PORT "${HY2CO_PORT:-$(cf HY2CO_PORT 5443)}" \
+    HY2C_HOP_RANGE "${hy2_hop#off}" HY2CO_HOP_RANGE "${salamander_hop#off}" \
     TRANSPORT_ORDER "$order" TRANSPORT_FORCE "$(cf TRANSPORT_FORCE)" HY2_PORT "$HY2_PORT" HY2O_PORT "$HY2O_PORT" RXH_PORT "$RXH_PORT" RXH2_PORT "$RXH2_PORT" \
     RXH_SNI "${RXH_SNI:-${SNI_STREAM_PREFERRED[0]}}" RXH2_SNI "${RXH2_SNI:-www.asus.com}" XHTTP_PATH "$(cf XHTTP_PATH "/$(rand_hex 4)")" XHTTP2_PATH "$(cf XHTTP2_PATH "/$(rand_hex 4)")" \
     HY2_MASQ "$(cf HY2_MASQ "https://${HY2_MASQ_HOST:-www.microsoft.com}")" EXIT_MTU "$(cf EXIT_MTU 1280)" DOORS "$(cf DOORS 'ssh=2222=127.0.0.1:22')" \

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add opt-in UDP port hopping to the Hysteria2 and Salamander client listeners
+  on VPS-1. Keep the existing listener ports and client credentials.
+
 ## 1.2.9-rc.1 (candidate, NOT_READY)
 
 - Add optional Hysteria2 client ingress on VPS-1, with separate listeners,

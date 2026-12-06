@@ -622,18 +622,31 @@ def client_conf(cfg, name):
     die("клиент «%s» не найден" % name)
 
 
-def nft_rules(cfg):
+def nft_rules(cfg, client_bind=None):
     """Fail-closed: WG forward blocked; DNS redirected, other TCP/UDP TPROXY, IPv6 blocked."""
     net = cfg.get("WG_NET", "10.66.0.0/24")
     client_output = ""
     client_input = ""
+    client_hopping = ""
     if "wg" not in (cfg.get("CLIENT_PROTOCOLS") or "wg").split():
         client_input = f'    udp dport {int(cfg["WG_PORT"])} counter drop\n'
-    if hysteria_client_runtime(cfg):
+    client_runtime = hysteria_client_runtime(cfg)
+    if client_runtime:
         blocked = ', '.join(NONPUBLIC_V4)
         client_output = (f'    meta mark {CLIENT_DIRECT_MARK} fib daddr type local counter drop\n'
                          f'    meta mark {CLIENT_DIRECT_MARK} ip daddr {{ {blocked} }} counter drop\n'
                          f'    meta mark {CLIENT_DIRECT_MARK} meta nfproto ipv6 counter drop\n')
+        ranges = client_runtime.hop_ranges(cfg, reserved=(DNS_HIJACK_PORT, TPROXY_PORT))
+        if ranges:
+            bind = client_bind or hy2_bind_ip(cfg)
+            client_hopping = ('  chain client_hopping {\n'
+                              '    type nat hook prerouting priority dstnat + 5; policy accept;\n'
+                              '    ct status dnat return\n')
+            for protocol, first, last in ranges:
+                target = client_runtime.ingress_port(cfg, protocol)
+                client_hopping += (f'    iifname != {{ "lo", "wg0", "wg-exit" }} ip daddr {bind} '
+                                   f'udp dport {first}-{last} counter dnat to {bind}:{target}\n')
+            client_hopping += '  }\n'
     return """#!/usr/sbin/nft -f
 # Сгенерировано rp. Правка вручную не сохраняется — используйте rp apply.
 table inet rp_guard
@@ -688,7 +701,7 @@ table ip rp_tp {
     type filter hook input priority -50; policy accept;
     iifname "wg0" ip saddr != %(net)s drop
   }
-}
+%(client_hopping)s}
 table ip6 rp_block6
 delete table ip6 rp_block6
 table ip6 rp_block6 {
@@ -697,7 +710,7 @@ table ip6 rp_block6 {
     iifname "wg0" drop
   }
 }
-""" % {"client_output": client_output, "client_input": client_input, "tp": TPROXY_PORT,
+""" % {"client_output": client_output, "client_input": client_input, "client_hopping": client_hopping, "tp": TPROXY_PORT,
        "dns": DNS_HIJACK_PORT, "net": net, "gw": cfg.get("WG_NET_GW", "10.66.0.1")}
 
 
@@ -859,6 +872,8 @@ def cmd_render(args):
     cfg = load_conf()
     cfg["ETC"] = ETC
     order = transports(cfg)
+    client_runtime = hysteria_client_runtime(cfg)
+    client_bind = hy2_bind_ip(cfg) if client_runtime else None
     man = []
 
     def put(name, text, path, mode, owner, action):
@@ -867,20 +882,18 @@ def cmd_render(args):
 
     put("xray.json", xray_server(cfg), "/etc/rp/xray.json", "0640", "root:rp", "restart:rp-xray")
     put("wg0.conf", wg0_server(cfg), "/etc/wireguard/wg0.conf", "0600", "root:root", "wg0")
-    put("rp.nft", nft_rules(cfg), "/etc/rp/rp.nft", "0644", "root:root", "nft")
+    put("rp.nft", nft_rules(cfg, client_bind), "/etc/rp/rp.nft", "0644", "root:root", "nft")
     if "hy2-wg" in order:
         put("hy2.yaml", hy2_server(cfg), "/etc/rp/hy2.yaml", "0640", "root:rp", "restart:rp-hy2")
     if "hy2o-wg" in order:
         put("hy2o.yaml", hy2_server(cfg, True), "/etc/rp/hy2o.yaml", "0640", "root:rp", "restart:rp-hy2o")
     if has_hy2(order):
         put("wg-exit.conf", wg_exit_server(cfg), "/etc/wireguard/wg-exit.conf", "0600", "root:root", "wgexit")
-    client_runtime = hysteria_client_runtime(cfg)
     if client_runtime:
-        bind = hy2_bind_ip(cfg)
         for protocol in client_runtime.enabled(cfg):
             unit = "rp-hy2-client" if protocol == "hy2" else "rp-hy2o-client"
             name = unit + ".json"
-            put(name, client_runtime.server_config(cfg, protocol, bind), str(client_runtime.RUNTIME / name),
+            put(name, client_runtime.server_config(cfg, protocol, client_bind), str(client_runtime.RUNTIME / name),
                 "0640", "root:rp-hy2-client", "restart:" + unit)
     sys.stdout.write("\n".join(man) + "\n")
 

@@ -75,6 +75,16 @@ class HysteriaCredentials(unittest.TestCase):
         with self.assertRaises(ValueError):
             backend.profile(row, 'alice', '192.0.2.1', 5443, 'proxy.example', 'bad', 's' * 36)
 
+    def test_hopping_profile_adds_ports_without_changing_authentication(self):
+        for protocol, port in (('hy2', 4443), ('hy2o', 5443)):
+            row = {'protocol': protocol, 'password': 'p' * 36, 'revoked': False}
+            args = row, 'alice', '192.0.2.1', port, 'proxy.example', 'A' * 64, 's' * 36
+            old, old_uri = backend.profile(*args)
+            new, new_uri = backend.profile(*args, hop_range='25000-25063')
+            self.assertEqual(new.pop('server'), old.pop('server') + ',25000-25063')
+            self.assertEqual(new, old)
+            self.assertEqual(new_uri, old_uri.replace(f':{port}/', f':{port},25000-25063/'))
+
 
 class HysteriaRouting(unittest.TestCase):
     def setUp(self):
@@ -97,6 +107,31 @@ class HysteriaRouting(unittest.TestCase):
                     dict(self.cfg, HY2C_PORT='5443')):
             with self.assertRaises(ValueError):
                 backend.server_config(cfg, 'hy2', '192.0.2.90')
+
+    @staticmethod
+    def host_udp_ports(path):
+        if str(path).endswith('ip_local_port_range'):
+            return '32768 60999\n'
+        # 25002 is already bound by another process, including IPv6 wildcard binds.
+        return 'sl local_address\n 0: 00000000000000000000000000000000:61AA\n' if str(path).endswith('udp6') else 'sl local_address\n'
+
+    def test_hopping_rejects_reversed_busy_ephemeral_and_overlapping_ranges(self):
+        with patch.object(Path, 'read_text', self.host_udp_ports), patch.object(Path, 'exists', return_value=True):
+            for value in ('25002-25000', '25000-25010', '33000-33010', '31279-31281', '25010-25064'):
+                cfg = dict(self.cfg, HY2C_HOP_RANGE=value, HY2CO_HOP_RANGE='25064-25127')
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    backend.hop_ranges(cfg)
+
+    def test_hopping_redirect_is_bound_to_client_underlay_and_preserves_filters(self):
+        cfg = dict(self.cfg, HY2C_HOP_RANGE='22000-22063', HY2CO_HOP_RANGE='25100-25163')
+        with patch.object(Path, 'read_text', self.host_udp_ports), patch.object(Path, 'exists', return_value=True):
+            rules = rp.nft_rules(cfg, '192.0.2.90')
+        self.assertIn('iifname != { "lo", "wg0", "wg-exit" } ip daddr 192.0.2.90', rules)
+        self.assertIn('udp dport 22000-22063 counter dnat to 192.0.2.90:4443', rules)
+        self.assertIn('udp dport 25100-25163 counter dnat to 192.0.2.90:5443', rules)
+        self.assertIn('meta mark 256 fib daddr type local counter drop', rules)
+        self.assertNotIn('client_hopping', rp.nft_rules(dict(cfg, CLIENT_PROTOCOLS='wg')))
+        self.assertNotIn('client_hopping', rp.nft_rules(self.cfg))
 
     def test_server_routes_new_clients_through_the_existing_split(self):
         plain = json.loads(rp.xray_server(CFG))

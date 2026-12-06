@@ -9,6 +9,52 @@ client_hy2_port() {
 }
 client_hy2_service() { if [[ $1 == hy2 ]]; then echo rp-hy2-client; else echo rp-hy2o-client; fi; }
 
+client_hy2_hop_key() {
+  case $1 in hy2) echo HY2C_HOP_RANGE ;; hy2o) echo HY2CO_HOP_RANGE ;; *) return 2 ;; esac
+}
+
+client_hy2_hop_prompt() {
+  local protocol=$2 key
+  key=$(client_hy2_hop_key "$protocol") || return 2
+  ask "$1" "Port Hopping ($protocol), диапазон UDP или off" "$(cf "$key" off)" \
+    '^(off|[1-9][0-9]{3,4}-[1-9][0-9]{3,4})$' "Укажите диапазон, например 25000-25063, или off"
+}
+
+client_hy2_hopping() {
+  local action=${1:-show} protocol=${2:-} range=${3:-} key previous
+  case $action in
+    show)
+      for protocol in hy2 hy2o; do
+        client_hy2_enabled "$protocol" || continue
+        key=$(client_hy2_hop_key "$protocol")
+        printf '%s %s\n' "$protocol" "$(cf "$key" off)"
+      done ;;
+    set)
+      key=$(client_hy2_hop_key "$protocol") && client_hy2_enabled "$protocol" || {
+        err "Port Hopping доступен только на включённом входе hy2 или hy2o."
+        return 2
+      }
+      [[ $range =~ ^(off|[1-9][0-9]{3,4}-[1-9][0-9]{3,4})$ && $# == 3 ]] || {
+        err "Использование: rp client hopping set hy2|hy2o ДИАПАЗОН|off"
+        return 2
+      }
+      [[ $range != off ]] || range=
+      previous=$(cf "$key")
+      [[ $range != "$previous" ]] || return 0
+      if [[ -n $range ]] && ! systemctl is-active --quiet "$(client_hy2_service "$protocol")"; then
+        err "Клиентская служба $protocol остановлена. Проверьте rp apply."
+        return 1
+      fi
+      conf_set "$key" "$range"
+      if ! vps1_apply hopping-only; then
+        conf_set "$key" "$previous"
+        return 1
+      fi
+      ok "Port Hopping ($protocol): ${range:-off}" ;;
+    *) err "Использование: rp client hopping show | set hy2|hy2o ДИАПАЗОН|off"; return 2 ;;
+  esac
+}
+
 client_hy2_secrets() {
   client_hy2_present || return 0
   local key value
@@ -231,16 +277,20 @@ client_hy2_names() {
 client_hy2_has() { client_hy2_names | cut -f1 | grep -Fxq "$1"; }
 
 client_hy2_show() {
-  local name=$1 info kind pin port file uri path=/root/rp-clients
+  local name=$1 info kind pin port file uri key path=/root/rp-clients
   info=$(client_hy2_names | awk -F '\t' -v n="$name" '$1==n && $3=="active" {print $2}')
   [[ $info == hy2 || $info == hy2o ]] || { err "Нет активного клиента $name"; return 1; }
   kind=$info
   port=$(client_hy2_port "$kind")
+  key=$(client_hy2_hop_key "$kind")
   pin=$(openssl x509 -in /etc/rp-hy2-client/client.crt -noout -fingerprint -sha256) || return 1
   pin=${pin#*=}
   install -d -m 700 "$path" || return 1
   file=$(mktemp "$path/.hy2-profile.XXXXXXXX") || return 1
   local -a args=(profile "$name" "$(cf PUBLIC_IP)" "$port" "$(cf PUBLIC_IP)" "$pin")
+  if client_hy2_enabled "$kind" && [[ -n $(cf "$key") ]]; then
+    args+=(--hop-range "$(cf "$key")")
+  fi
   if ! client_hy2_python "${args[@]}" --obfs-file /etc/rp-hy2-client/salamander-secret >"$file" ||
      ! mv -T -- "$file" "$path/$name.hysteria.yaml"; then
     rm -f -- "$file"
