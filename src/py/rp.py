@@ -636,7 +636,10 @@ def nft_rules(cfg, client_bind=None):
         client_output = (f'    meta mark {CLIENT_DIRECT_MARK} fib daddr type local counter drop\n'
                          f'    meta mark {CLIENT_DIRECT_MARK} ip daddr {{ {blocked} }} counter drop\n'
                          f'    meta mark {CLIENT_DIRECT_MARK} meta nfproto ipv6 counter drop\n')
-        ranges = client_runtime.hop_ranges(cfg, reserved=(DNS_HIJACK_PORT, TPROXY_PORT))
+        try:
+            ranges = client_runtime.hop_ranges(cfg, reserved=(DNS_HIJACK_PORT, TPROXY_PORT))
+        except (OSError, ValueError) as exc:
+            die(f'Не удалось настроить Port Hopping: {exc}')
         if ranges:
             bind = client_bind or hy2_bind_ip(cfg)
             client_hopping = ('  chain client_hopping {\n'

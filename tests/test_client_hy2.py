@@ -122,6 +122,13 @@ class HysteriaRouting(unittest.TestCase):
                 with self.subTest(value=value), self.assertRaises(ValueError):
                     backend.hop_ranges(cfg)
 
+    def test_hopping_render_reports_the_conflicting_port(self):
+        cfg = dict(self.cfg, HY2C_HOP_RANGE='25000-25010')
+        with patch.object(Path, 'read_text', self.host_udp_ports), patch.object(Path, 'exists', return_value=True):
+            with patch.object(rp, 'die', side_effect=SystemExit) as die, self.assertRaises(SystemExit):
+                rp.nft_rules(cfg, '192.0.2.90')
+        die.assert_called_once_with('Не удалось настроить Port Hopping: 25000-25010: UDP/25002 уже занят или зарезервирован')
+
     def test_hopping_redirect_is_bound_to_client_underlay_and_preserves_filters(self):
         cfg = dict(self.cfg, HY2C_HOP_RANGE='22000-22063', HY2CO_HOP_RANGE='25100-25163')
         with patch.object(Path, 'read_text', self.host_udp_ports), patch.object(Path, 'exists', return_value=True):

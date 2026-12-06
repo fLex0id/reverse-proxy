@@ -2,6 +2,7 @@
 
 ## 1.2.9-rc.2 (candidate, NOT_READY)
 
+- Report a rejected Hysteria2 Port Hopping range without an internal traceback.
 - Record the verified HTTP/3 results on all four transports in the field checklist.
 - Install the pinned Teleport package only from the verified fLex0id DNF
   repository, shared by the optional cluster and agent.
